@@ -3407,6 +3407,21 @@
     });
     return chip;
   }
+  // Stile della compagnia come variabili CSS: intestazione sfumata, colore
+  // d'accento, colore leggibile su fondo chiaro (--fl-ink), fascia.
+  function airlineVars(target, info, fallbackColor) {
+    const a = info.airline;
+    const bg = a ? a.bg : fallbackColor;
+    const text = a ? a.text : (isLightColor(bg) ? '#121318' : '#fff');
+    const accent = a ? a.accent : bg;
+    const hl = accent.toLowerCase() !== bg.toLowerCase() ? accent : text;
+    const hlText = isLightColor(hl) ? (isLightColor(bg) ? '#121318' : bg) : '#fff';
+    const ink = !isLightColor(accent) ? accent : (!isLightColor(bg) ? bg : '#121318');
+    const vars = { '--card': bg, '--fl-bg': bg, '--fl-bg2': a ? a.bg2 : bg, '--fl-text': text, '--fl-hl': hl, '--fl-hl-text': hlText, '--fl-ink': ink };
+    Object.entries(vars).forEach(([k, v]) => target.style.setProperty(k, v));
+    if (isLightColor(bg)) target.classList.add('on-light');
+    return a && a.stripe ? `linear-gradient(90deg, ${a.stripe.map((c, i, l) => `${c} ${i / l.length * 100}% ${(i + 1) / l.length * 100}%`).join(', ')})` : '';
+  }
   const PLANE_SVG = '<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z"/></svg>';
   const flightDayLabel = (iso, opts = { weekday: 'long', day: 'numeric', month: 'long' }) => {
     const [y, mo, d] = String(iso).slice(0, 10).split('-').map(Number);
@@ -3628,7 +3643,7 @@
       const flight = card.kind === 'volo' ? flightInfo(card) : null;
       const cityTitle = flight && `${flight.fromCity || flight.from} → ${flight.toCity || flight.to}`;
       // Titolo corto: citta' se ci stanno su una riga, altrimenti i codici.
-      viewTitle.textContent = flight && flight.from && flight.to ? (cityTitle.length <= 20 ? cityTitle : `${flight.from} → ${flight.to}`) : card.name;
+      viewTitle.textContent = flight && flight.from && flight.to ? (cityTitle.length <= 17 ? cityTitle : `${flight.from} → ${flight.to}`) : card.name;
       root.innerHTML = '';
       const page = el(`
         <div class="card-page">
@@ -3656,12 +3671,12 @@
       top.style.background = cardColor(card);
       if (flight) {
         // Carta d'imbarco: colori della compagnia, logo, tratta grande.
-        const a = flight.airline;
-        const bg = a ? a.color : cardColor(card);
-        top.style.background = bg;
-        top.style.color = a ? a.text : (isLightColor(bg) ? '#121318' : '#fff');
+        const stripe = airlineVars(page, flight, cardColor(card));
+        page.classList.add('fl-page');
+        top.style.background = '';
         top.classList.add('fl-top');
-        if (isLightColor(bg)) top.classList.add('on-light');
+        if (page.classList.contains('on-light')) top.classList.add('on-light');
+        if (stripe) { const band = el('<span class="fl-stripe"></span>'); band.style.background = stripe; top.appendChild(band); }
         top.appendChild(airlineChip(flight));
         if (flight.from && flight.to) {
           const route = el(`<div class="fl-route"><span class="fl-ap"><b></b><small></small><i></i></span><span class="fl-path">${PLANE_SVG}</span><span class="fl-ap fl-ap-to"><b></b><small></small><i></i></span></div>`);
@@ -3678,7 +3693,7 @@
         const bits = [flight.flights.join(' · '), day ? flightDayLabel(day, { weekday: 'short', day: 'numeric', month: 'short' }) : '', flight.legs.length === 1 && leg.seat ? `${tr('card_flight_seat')} ${leg.seat}` : ''].filter(Boolean);
         if (bits.length) {
           const meta = el('<div class="fl-meta"></div>');
-          bits.forEach((b) => meta.appendChild(el(`<span>${esc(b)}</span>`)));
+          bits.forEach((b, i) => meta.appendChild(el(`<span${i === bits.length - 1 && flight.legs.length === 1 && leg.seat ? ' class="hl"' : ''}>${esc(b)}</span>`)));
           top.appendChild(meta);
         }
       } else if (card.brand) {
@@ -3908,12 +3923,10 @@
         if (c.kind === 'volo') {
           // Carta d'imbarco: colori e logo della compagnia, tratta in grande.
           const info = flightInfo(c);
-          const bg = info.airline ? info.airline.color : cardColor(c);
           const tile = el(`<button type="button" class="wallet-card fl-tile"><span class="fl-tile-route"></span><span class="wc-meta"></span></button>`);
           tagSelectable(tile, 'card', c.id, c.name);
-          tile.style.setProperty('--card', bg);
-          tile.style.color = info.airline ? info.airline.text : (isLightColor(bg) ? '#121318' : '#fff');
-          if (isLightColor(bg)) tile.classList.add('on-light');
+          const stripe = airlineVars(tile, info, cardColor(c));
+          if (stripe) { const band = el('<span class="fl-stripe"></span>'); band.style.background = stripe; tile.appendChild(band); }
           tile.prepend(airlineChip(info));
           tile.querySelector('.fl-tile-route').textContent = info.from && info.to ? `${info.from} → ${info.to}` : c.name;
           tile.setAttribute('aria-label', c.name);

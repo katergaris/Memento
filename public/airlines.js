@@ -1,72 +1,109 @@
 'use strict';
 // Compagnie aeree e aeroporti per le carte d'imbarco.
-// Compagnia dal codice IATA del volo (BCBP): nome e colori del marchio.
+// Compagnia dal codice IATA del volo (BCBP): nome e stile (colori del marchio).
 // Il logo si scarica da pics.avs.io la prima volta (app.js) e resta in
 // memoria sul dispositivo; senza rete si mostra il nome nei colori giusti.
 // Aeroporto dal codice IATA: citta' e nome dell'aeroporto sotto il codice.
 (function (root) {
-  // codice: [nome, colore di fondo, colore del testo]
+  // Stile delle carte d'imbarco di ogni compagnia, ispirato ai suoi colori
+  // (non copiato dalle sue app): si riconosce a colpo d'occhio.
+  //   bg, bg2  fondo dell'intestazione (sfumato da bg a bg2)
+  //   text     testo sull'intestazione
+  //   accent   colore dei dati importanti (posto, prenotazione)
+  //   stripe   fascia colorata sotto l'intestazione (facoltativa)
+  const S = (bg, text, accent, bg2, stripe) => ({ bg, bg2: bg2 || bg, text, accent: accent || bg, stripe: stripe || null });
+  const STYLES = {
+    aeroitalia: S('#FFFFFF', '#14532D', '#1F7A35', '#F1F7F2', ['#1F7A35', '#FFFFFF', '#D52B1E']),
+    ita: S('#0B2E6F', '#FFFFFF', '#2B8FD6', '#1A4C9C'),
+    ryanair: S('#073590', '#FFFFFF', '#F1C933', '#0A2266'),
+    easyjet: S('#FF6600', '#FFFFFF', '#FF6600', '#FF7A1F'),
+    wizz: S('#C6007E', '#FFFFFF', '#C6007E', '#3B1F6E'),
+    volotea: S('#2B1A4D', '#FFFFFF', '#E6007E', '#4A1E6B'),
+    vueling: S('#FFCC00', '#2B2B2B', '#2B2B2B', '#FFD633'),
+    lufthansa: S('#05164D', '#FFFFFF', '#FFAD00', '#0A2470'),
+    swiss: S('#E2001A', '#FFFFFF', '#E2001A', '#B80015'),
+    austrian: S('#E30613', '#FFFFFF', '#E30613', '#B5050F'),
+    eurowings: S('#A6005C', '#FFFFFF', '#A6005C', '#6B003B'),
+    airfrance: S('#002157', '#FFFFFF', '#002157', '#002157', ['#E4002B']),
+    klm: S('#00A1DE', '#FFFFFF', '#0077C8', '#0077C8'),
+    transavia: S('#00D66C', '#13294B', '#13294B', '#00B85C'),
+    ba: S('#075AAA', '#FFFFFF', '#075AAA', '#01256B', ['#EB2226']),
+    iberia: S('#D7192D', '#FFFFFF', '#D7192D', '#A50E1F', ['#FFCC00']),
+    tap: S('#E31B23', '#FFFFFF', '#E31B23', '#B5151C', ['#00A651']),
+    turkish: S('#C90813', '#FFFFFF', '#C90813', '#9B060F'),
+    emirates: S('#D71920', '#FFFFFF', '#D71920', '#A3131A', ['#C8A45C']),
+    qatar: S('#5C0D34', '#FFFFFF', '#5C0D34', '#3D0822'),
+    norwegian: S('#D81939', '#FFFFFF', '#D81939', '#A9122B'),
+    jet2: S('#E51E2B', '#FFFFFF', '#E51E2B', '#B5151F'),
+    tui: S('#70CBF4', '#092A5E', '#092A5E', '#A6DEF8', ['#D40E14']),
+    neos: S('#0D2E5C', '#FFFFFF', '#2B8FD6', '#1B4A8A'),
+    dolomiti: S('#003C71', '#FFFFFF', '#003C71', '#00285A'),
+    airbaltic: S('#C0D72F', '#1D1D1B', '#1D1D1B', '#D1E35A'),
+    aerlingus: S('#3E8A3A', '#FFFFFF', '#3E8A3A', '#2C6A29'),
+    pegasus: S('#F9B100', '#2B2B2B', '#2B2B2B', '#FFC533', ['#E4002B']),
+  };
+  // codice: [nome, stile (chiave di STYLES) oppure [colore di fondo, colore del testo]]
   const AIRLINES = {
-    XZ: ['Aeroitalia', '#1F7A35', '#FFFFFF'],
-    AZ: ['ITA Airways', '#0B2E6F', '#FFFFFF'],
-    FR: ['Ryanair', '#073590', '#F1C933'],
-    RK: ['Ryanair', '#073590', '#F1C933'],
-    AL: ['Malta Air', '#073590', '#F1C933'],
-    U2: ['easyJet', '#FF6600', '#FFFFFF'],
-    EC: ['easyJet', '#FF6600', '#FFFFFF'],
-    DS: ['easyJet', '#FF6600', '#FFFFFF'],
-    W6: ['Wizz Air', '#C6007E', '#FFFFFF'],
-    W4: ['Wizz Air', '#C6007E', '#FFFFFF'],
-    W9: ['Wizz Air', '#C6007E', '#FFFFFF'],
-    '5W': ['Wizz Air', '#C6007E', '#FFFFFF'],
-    V7: ['Volotea', '#2B1A4D', '#FFFFFF'],
-    VY: ['Vueling', '#FFCC00', '#2B2B2B'],
-    EN: ['Air Dolomiti', '#003C71', '#FFFFFF'],
-    NO: ['Neos', '#0D2E5C', '#FFFFFF'],
-    LH: ['Lufthansa', '#05164D', '#FFFFFF'],
-    LX: ['Swiss', '#E2001A', '#FFFFFF'],
-    OS: ['Austrian', '#E30613', '#FFFFFF'],
-    SN: ['Brussels Airlines', '#00235F', '#FFFFFF'],
-    EW: ['Eurowings', '#A6005C', '#FFFFFF'],
-    DE: ['Condor', '#FFCC00', '#2B2B2B'],
-    AF: ['Air France', '#002157', '#FFFFFF'],
-    KL: ['KLM', '#00A1DE', '#FFFFFF'],
-    HV: ['Transavia', '#00D66C', '#13294B'],
-    TO: ['Transavia', '#00D66C', '#13294B'],
-    BA: ['British Airways', '#075AAA', '#FFFFFF'],
-    IB: ['Iberia', '#D7192D', '#FFFFFF'],
-    I2: ['Iberia Express', '#D7192D', '#FFFFFF'],
-    UX: ['Air Europa', '#0A2A5C', '#FFFFFF'],
-    TP: ['TAP Air Portugal', '#E31B23', '#FFFFFF'],
-    A3: ['Aegean', '#003B7A', '#FFFFFF'],
-    TK: ['Turkish Airlines', '#C90813', '#FFFFFF'],
-    PC: ['Pegasus', '#F9B100', '#2B2B2B'],
-    LS: ['Jet2', '#E51E2B', '#FFFFFF'],
-    BY: ['TUI', '#70CBF4', '#092A5E'],
-    X3: ['TUIfly', '#70CBF4', '#092A5E'],
-    DY: ['Norwegian', '#D81939', '#FFFFFF'],
-    D8: ['Norwegian', '#D81939', '#FFFFFF'],
-    SK: ['SAS', '#000F6E', '#FFFFFF'],
-    AY: ['Finnair', '#0B1560', '#FFFFFF'],
-    LO: ['LOT', '#11397E', '#FFFFFF'],
-    BT: ['airBaltic', '#C0D72F', '#1D1D1B'],
-    EI: ['Aer Lingus', '#3E8A3A', '#FFFFFF'],
-    KM: ['KM Malta Airlines', '#C8102E', '#FFFFFF'],
-    OU: ['Croatia Airlines', '#1C3F94', '#FFFFFF'],
-    JU: ['Air Serbia', '#1C3F94', '#FFFFFF'],
-    RO: ['Tarom', '#0A3A7A', '#FFFFFF'],
-    AT: ['Royal Air Maroc', '#C8102E', '#FFFFFF'],
-    MS: ['EgyptAir', '#1C2C5B', '#FFFFFF'],
-    TU: ['Tunisair', '#E30613', '#FFFFFF'],
-    EK: ['Emirates', '#D71920', '#FFFFFF'],
-    QR: ['Qatar Airways', '#5C0D34', '#FFFFFF'],
-    EY: ['Etihad', '#8C6A2F', '#FFFFFF'],
-    DL: ['Delta', '#003366', '#FFFFFF'],
-    UA: ['United Airlines', '#005DAA', '#FFFFFF'],
-    AA: ['American Airlines', '#0078D2', '#FFFFFF'],
-    AC: ['Air Canada', '#D22630', '#FFFFFF'],
-    SQ: ['Singapore Airlines', '#02296C', '#FFFFFF'],
-    TG: ['Thai Airways', '#4B1E78', '#FFFFFF'],
+    XZ: ['Aeroitalia', 'aeroitalia'],
+    AZ: ['ITA Airways', 'ita'],
+    FR: ['Ryanair', 'ryanair'],
+    RK: ['Ryanair', 'ryanair'],
+    AL: ['Malta Air', 'ryanair'],
+    U2: ['easyJet', 'easyjet'],
+    EC: ['easyJet', 'easyjet'],
+    DS: ['easyJet', 'easyjet'],
+    W6: ['Wizz Air', 'wizz'],
+    W4: ['Wizz Air', 'wizz'],
+    W9: ['Wizz Air', 'wizz'],
+    '5W': ['Wizz Air', 'wizz'],
+    V7: ['Volotea', 'volotea'],
+    VY: ['Vueling', 'vueling'],
+    EN: ['Air Dolomiti', 'dolomiti'],
+    NO: ['Neos', 'neos'],
+    LH: ['Lufthansa', 'lufthansa'],
+    LX: ['Swiss', 'swiss'],
+    OS: ['Austrian', 'austrian'],
+    SN: ['Brussels Airlines', ['#00235F', '#FFFFFF']],
+    EW: ['Eurowings', 'eurowings'],
+    DE: ['Condor', ['#FFCC00', '#2B2B2B']],
+    AF: ['Air France', 'airfrance'],
+    KL: ['KLM', 'klm'],
+    HV: ['Transavia', 'transavia'],
+    TO: ['Transavia', 'transavia'],
+    BA: ['British Airways', 'ba'],
+    IB: ['Iberia', 'iberia'],
+    I2: ['Iberia Express', 'iberia'],
+    UX: ['Air Europa', ['#0A2A5C', '#FFFFFF']],
+    TP: ['TAP Air Portugal', 'tap'],
+    A3: ['Aegean', ['#003B7A', '#FFFFFF']],
+    TK: ['Turkish Airlines', 'turkish'],
+    PC: ['Pegasus', 'pegasus'],
+    LS: ['Jet2', 'jet2'],
+    BY: ['TUI', 'tui'],
+    X3: ['TUIfly', 'tui'],
+    DY: ['Norwegian', 'norwegian'],
+    D8: ['Norwegian', 'norwegian'],
+    SK: ['SAS', ['#000F6E', '#FFFFFF']],
+    AY: ['Finnair', ['#0B1560', '#FFFFFF']],
+    LO: ['LOT', ['#11397E', '#FFFFFF']],
+    BT: ['airBaltic', 'airbaltic'],
+    EI: ['Aer Lingus', 'aerlingus'],
+    KM: ['KM Malta Airlines', ['#C8102E', '#FFFFFF']],
+    OU: ['Croatia Airlines', ['#1C3F94', '#FFFFFF']],
+    JU: ['Air Serbia', ['#1C3F94', '#FFFFFF']],
+    RO: ['Tarom', ['#0A3A7A', '#FFFFFF']],
+    AT: ['Royal Air Maroc', ['#C8102E', '#FFFFFF']],
+    MS: ['EgyptAir', ['#1C2C5B', '#FFFFFF']],
+    TU: ['Tunisair', ['#E30613', '#FFFFFF']],
+    EK: ['Emirates', 'emirates'],
+    QR: ['Qatar Airways', 'qatar'],
+    EY: ['Etihad', ['#8C6A2F', '#FFFFFF']],
+    DL: ['Delta', ['#003366', '#FFFFFF']],
+    UA: ['United Airlines', ['#005DAA', '#FFFFFF']],
+    AA: ['American Airlines', ['#0078D2', '#FFFFFF']],
+    AC: ['Air Canada', ['#D22630', '#FFFFFF']],
+    SQ: ['Singapore Airlines', ['#02296C', '#FFFFFF']],
+    TG: ['Thai Airways', ['#4B1E78', '#FFFFFF']],
   };
 
   // Aeroporto dal codice IATA: [citta' (in italiano), nome dell'aeroporto].
@@ -131,14 +168,17 @@
   function airline(code) {
     const c = String(code || '').trim().toUpperCase();
     const a = AIRLINES[c];
-    return a ? { code: c, name: a[0], color: a[1], text: a[2] } : null;
+    if (!a) return null;
+    const st = typeof a[1] === 'string' ? STYLES[a[1]] : S(a[1][0], a[1][1]);
+    // color/text restano per le tessere dell'elenco
+    return { code: c, name: a[0], color: st.bg, text: st.text, ...st };
   }
   const ap = (code) => AIRPORTS[String(code || '').trim().toUpperCase()] || null;
   const city = (code) => (ap(code) || [''])[0];
   // Nome dell'aeroporto; vuoto se e' solo "Aeroporto di <citta'>".
   const airportName = (code) => { const a = ap(code); return a && !/^Aeroporto di /.test(a[1]) ? a[1] : ''; };
 
-  const api = { airline, city, airportName, AIRLINES, AIRPORTS };
+  const api = { airline, city, airportName, AIRLINES, STYLES, AIRPORTS };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.MementoAirlines = api;
 })(typeof window !== 'undefined' ? window : globalThis);

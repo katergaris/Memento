@@ -10,11 +10,13 @@ test('compagnia dal codice del volo', () => {
 });
 
 test('colori validi per tutte le compagnie', () => {
-  for (const [code, [name, bg, fg]] of Object.entries(AIRLINES)) {
+  const hex = /^#[0-9A-F]{6}$/i;
+  for (const code of Object.keys(AIRLINES)) {
     assert.match(code, /^[A-Z0-9]{2}$/, code);
-    assert.ok(name, code);
-    assert.match(bg, /^#[0-9A-F]{6}$/i, code);
-    assert.match(fg, /^#[0-9A-F]{6}$/i, code);
+    const a = airline(code);
+    assert.ok(a && a.name, code);
+    for (const k of ['bg', 'bg2', 'text', 'accent']) assert.match(a[k], hex, `${code} ${k}`);
+    (a.stripe || []).forEach((c) => assert.match(c, hex, code));
   }
 });
 

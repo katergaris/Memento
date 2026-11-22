@@ -1503,7 +1503,7 @@ body.selecting .tabbar, body.selecting .header-search-btn { visibility: hidden; 
 .fl-ap { display: flex; flex-direction: column; min-width: 0; }
 .fl-ap-to { text-align: right; }
 .fl-ap b { font-size: 44px; line-height: 1; font-weight: 800; letter-spacing: .02em; font-variant-numeric: tabular-nums; }
-.fl-ap small { margin-top: 4px; font-size: 13.5px; font-weight: 600; opacity: .85; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fl-ap small { margin-top: 4px; font-size: 13.5px; font-weight: 600; opacity: .85; line-height: 1.2; overflow-wrap: break-word; }
 .fl-ap small:empty, .fl-ap i:empty { display: none; }
 .fl-ap i { margin-top: 1px; font-style: normal; font-size: 12px; font-weight: 500; line-height: 1.25; opacity: .75; overflow-wrap: break-word; }
 .fl-ap small { font-size: 15px; font-weight: 700; opacity: .95; }
@@ -1513,7 +1513,7 @@ body.selecting .tabbar, body.selecting .header-search-btn { visibility: hidden; 
 .fl-path svg { transform: rotate(90deg); flex: none; }
 .fl-meta { display: flex; flex-wrap: wrap; gap: 6px; }
 .fl-meta span { padding: 4px 10px; border-radius: 999px; background: rgba(255, 255, 255, .2); font-size: 13px; font-weight: 700; white-space: nowrap; }
-.fl-top.on-light .fl-meta span { background: rgba(18, 19, 24, .1); }
+.fl-top.on-light .fl-meta span:not(.hl) { background: rgba(18, 19, 24, .1); }
 .card-page .card-facts.fl-facts { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; padding: 0; overflow: hidden; background: var(--border-soft); }
 .fl-fact { display: flex; flex-direction: column; gap: 4px; padding: 12px 16px; background: var(--surface); min-width: 0; }
 .fl-fact.wide { grid-column: 1 / -1; }
@@ -1535,3 +1535,19 @@ body.selecting .tabbar, body.selecting .header-search-btn { visibility: hidden; 
 }
 /* Etichette lunghe nelle righe dei dettagli: vanno a capo senza coprire il valore */
 .vd-label { overflow-wrap: break-word; hyphens: auto; }
+
+/* Carte d'imbarco nello stile della compagnia (variabili da airlineVars) */
+.fl-page .cv-top.fl-top, .wallet-card.fl-tile { background: linear-gradient(135deg, var(--fl-bg), var(--fl-bg2)); color: var(--fl-text); }
+.fl-top, .fl-tile { position: relative; }
+.fl-stripe { position: absolute; left: 0; right: 0; bottom: 0; height: 6px; }
+.fl-tile .fl-stripe { height: 5px; }
+.fl-top.on-light, .fl-tile.on-light { box-shadow: inset 0 0 0 1px rgba(18, 19, 24, .06); }
+.fl-meta span.hl { background: var(--fl-hl); color: var(--fl-hl-text); }
+.fl-page .card-visual { box-shadow: 0 16px 34px -18px color-mix(in srgb, var(--fl-bg) 70%, #000); }
+.fl-page .card-facts.fl-facts { border-top: 5px solid var(--fl-ink); }
+.fl-page .fl-label { text-transform: uppercase; letter-spacing: .06em; font-size: 11.5px; }
+.fl-page .fl-fact.big .fl-value { color: var(--fl-ink); }
+.fl-page .fl-rel { background: color-mix(in srgb, var(--fl-ink) 12%, transparent); color: var(--fl-ink); }
+.fl-page .cv-actions button svg { color: var(--fl-ink); }
+.fl-page .cv-actions button:hover { background: color-mix(in srgb, var(--fl-ink) 8%, transparent); }
+:root[data-theme="dark"] .fl-page .fl-fact.big .fl-value, :root[data-theme="dark"] .fl-page .fl-rel, :root[data-theme="dark"] .fl-page .cv-actions button svg { color: color-mix(in srgb, var(--fl-ink) 45%, #fff); }
