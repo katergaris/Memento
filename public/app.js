@@ -3642,8 +3642,8 @@
       }
       const flight = card.kind === 'volo' ? flightInfo(card) : null;
       const cityTitle = flight && `${flight.fromCity || flight.from} → ${flight.toCity || flight.to}`;
-      // Titolo corto: citta' se ci stanno su una riga, altrimenti i codici.
-      viewTitle.textContent = flight && flight.from && flight.to ? (cityTitle.length <= 17 ? cityTitle : `${flight.from} → ${flight.to}`) : card.name;
+      // Titolo con le citta' (se e' lungo va a capo).
+      viewTitle.textContent = flight && flight.from && flight.to ? cityTitle : card.name;
       root.innerHTML = '';
       const page = el(`
         <div class="card-page">
