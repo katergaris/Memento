@@ -73,6 +73,32 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Inno Setup non riuscito' }
           Get-ChildItem dist
 
+      - name: Prova dell'installatore (installa, avvio da solo, firewall, disinstalla)
+        shell: pwsh
+        run: |
+          $setup = (Get-ChildItem dist/*.exe | Select-Object -First 1).FullName
+          Start-Process $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/TASKS=startup' -Wait
+          $app = Join-Path $env:ProgramFiles 'Memento Connettore'
+          if (-not (Test-Path "$app\memento-connettore.exe")) { throw 'file non installati' }
+          $ok = $false
+          for ($i = 0; $i -lt 20 -and -not $ok; $i++) {
+            Start-Sleep 2
+            try { $ok = (Invoke-RestMethod http://127.0.0.1:47600/api/relay/info -TimeoutSec 2).kind -eq 'memento-relay' } catch {}
+          }
+          if (-not $ok) { throw "il connettore non e' partito dopo l'installazione (icona e avvio)" }
+          "tray: " + @(Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -like '*tray.ps1*' }).Count
+          netsh advfirewall firewall show rule name="Memento Connettore" | Out-String | Write-Output
+          if ($LASTEXITCODE -ne 0) { throw 'regola del firewall mancante' }
+          $startup = Join-Path ([Environment]::GetFolderPath('Startup')) 'Memento Connettore.lnk'
+          "avvio con Windows: $(Test-Path $startup)"
+          Start-Process "$app\unins000.exe" -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait
+          Start-Sleep 3
+          $still = $true
+          try { Invoke-RestMethod http://127.0.0.1:47600/api/relay/info -TimeoutSec 2 | Out-Null } catch { $still = $false }
+          if ($still) { throw 'il connettore resta acceso dopo la disinstallazione' }
+          "disinstallato"
+          $global:LASTEXITCODE = 0
+
       - uses: actions/upload-artifact@v4
         with:
           name: memento-connettore-${{ env.VERSION }}
