@@ -477,11 +477,14 @@
     });
   }
 
-  // ---------------- Effetto "decodifica" per il nome (una tantum) ----------------
+  // ---------------- Effetto "decodifica" per il nome ----------------
   // Ogni carattere scorre tra simboli casuali prima di fermarsi su quello vero,
-  // con un piccolo ritardo crescente da sinistra a destra. Gioca una sola volta
-  // (non e' un loop): sul nome dell'app, ripeterlo ad ogni click sarebbe fastidioso.
-  function decodeReveal(el, text) {
+  // con un piccolo ritardo crescente da sinistra a destra. Con loop: riparte
+  // ogni qualche secondo finche' il nome resta visibile (schermata di accesso),
+  // e si ferma da solo quando la schermata si chiude o la pagina va in secondo
+  // piano.
+  function decodeReveal(el, text, { loop = false, pause = 3200 } = {}) {
+    el.setAttribute('aria-label', text);
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       el.textContent = text;
       return;
@@ -491,33 +494,46 @@
     el.textContent = '';
     el.classList.add('decode-name');
     const chars = text.split('');
-    const spans = chars.map(() => el.appendChild(document.createElement('span')));
+    const spans = chars.map(() => { const s = el.appendChild(document.createElement('span')); s.setAttribute('aria-hidden', 'true'); return s; });
     const caret = el.appendChild(document.createElement('span'));
     caret.className = 'decode-caret';
+    caret.setAttribute('aria-hidden', 'true');
+    const visible = () => el.isConnected && el.offsetParent !== null && !document.hidden;
 
-    const churnStart = chars.map((_, i) => i * 28 + Math.random() * 35);
-    const lockTime = churnStart.map((t) => t + 150 + Math.random() * 160);
-    const locked = chars.map(() => false);
-    const start = performance.now();
-    const timer = setInterval(() => {
-      const elapsed = performance.now() - start;
-      let allLocked = true;
-      chars.forEach((ch, i) => {
-        if (locked[i]) return;
-        if (elapsed >= lockTime[i]) {
-          spans[i].textContent = ch;
-          spans[i].className = 'decode-cell--locked';
-          locked[i] = true;
-        } else {
-          allLocked = false;
-          if (elapsed >= churnStart[i]) {
-            spans[i].textContent = ch === ' ' ? ' ' : randChar();
-            spans[i].className = 'decode-cell--churn';
+    const run = () => {
+      const churnStart = chars.map((_, i) => i * 28 + Math.random() * 35);
+      const lockTime = churnStart.map((t) => t + 150 + Math.random() * 160);
+      const locked = chars.map(() => false);
+      const start = performance.now();
+      const timer = setInterval(() => {
+        const elapsed = performance.now() - start;
+        let allLocked = true;
+        chars.forEach((ch, i) => {
+          if (locked[i]) return;
+          if (elapsed >= lockTime[i]) {
+            spans[i].textContent = ch;
+            spans[i].className = 'decode-cell--locked';
+            locked[i] = true;
+          } else {
+            allLocked = false;
+            if (elapsed >= churnStart[i]) {
+              spans[i].textContent = ch === ' ' ? ' ' : randChar();
+              spans[i].className = 'decode-cell--churn';
+            }
           }
-        }
-      });
-      if (allLocked) { clearInterval(timer); caret.remove(); }
-    }, 45);
+        });
+        if (!allLocked) return;
+        clearInterval(timer);
+        if (!loop) { caret.remove(); return; }
+        // prossimo giro solo se il nome si vede ancora
+        const next = () => {
+          if (!el.isConnected) return;
+          if (visible()) run(); else setTimeout(next, 1000);
+        };
+        setTimeout(next, pause);
+      }, 45);
+    };
+    run();
   }
 
   // ---------------- Auth ----------------
@@ -534,7 +550,7 @@
   function showAuthScreen() {
     appRoot.classList.add('hidden');
     authScreen.classList.remove('hidden');
-    if (!authTitleDecoded) { authTitleDecoded = true; decodeReveal(authTitle, 'Memento'); }
+    if (!authTitleDecoded) { authTitleDecoded = true; decodeReveal(authTitle, 'Memento', { loop: true }); }
   }
 
   async function checkAuth() {
