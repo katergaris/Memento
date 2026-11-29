@@ -1,0 +1,86 @@
+name: Connettore Windows
+
+# Costruisce l'installatore di Memento Connettore per Windows: Node (rinominato
+# memento-connettore.exe), il codice del connettore con node-datachannel, l'icona
+# nell'area di notifica (PowerShell) e Inno Setup. Con un tag "connettore-v*"
+# pubblica una Release: il connettore la trova da solo per aggiornarsi.
+on:
+  push:
+    branches: [main, connettore]
+    paths: ['connettore/**', 'server/relay/**', '.github/workflows/connettore.yml']
+    tags: ['connettore-v*']
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Versione
+        shell: pwsh
+        run: |
+          $v = (Get-Content connettore/package.json | ConvertFrom-Json).version
+          if ($env:GITHUB_REF -like 'refs/tags/connettore-v*' -and $env:GITHUB_REF_NAME -ne "connettore-v$v") {
+            throw "Il tag $env:GITHUB_REF_NAME non corrisponde alla versione $v di connettore/package.json"
+          }
+          "VERSION=$v" >> $env:GITHUB_ENV
+
+      - name: Dipendenze del connettore
+        working-directory: connettore
+        run: npm ci --omit=dev
+
+      - name: Cartella da installare
+        shell: pwsh
+        run: |
+          $s = 'stage'
+          New-Item -ItemType Directory -Force "$s/app/connettore", "$s/app/server/relay" | Out-Null
+          Copy-Item (Get-Command node).Source "$s/memento-connettore.exe"
+          Get-ChildItem connettore -File | Where-Object { $_.Name -match '\.(js|html|svg|json)$' -and $_.Name -notmatch '\.test\.js$' } | Copy-Item -Destination "$s/app/connettore"
+          Copy-Item -Recurse connettore/node_modules "$s/app/connettore/node_modules"
+          Copy-Item server/relay/core.js "$s/app/server/relay/"
+          Copy-Item connettore/windows/tray.ps1, 'connettore/windows/Memento Connettore.vbs', connettore/windows/icon.ico $s
+          Copy-Item LICENSE "$s/LICENSE.txt"
+
+      - name: Prova del connettore preparato
+        shell: pwsh
+        run: |
+          $d = Join-Path $env:RUNNER_TEMP 'dati'
+          stage/memento-connettore.exe -e "require('./stage/app/connettore/node_modules/node-datachannel/polyfill'); console.log('webrtc ok')"
+          $p = Start-Process stage/memento-connettore.exe -ArgumentList 'stage/app/connettore/service.js','--no-browser','--data',$d -PassThru -NoNewWindow
+          Start-Sleep 6
+          $info = Invoke-RestMethod http://127.0.0.1:47600/api/relay/info
+          if ($info.kind -ne 'memento-relay') { throw 'il connettore non risponde' }
+          $st = Invoke-RestMethod http://127.0.0.1:47600/admin/status -Headers @{ 'X-Memento-Admin' = '1' }
+          "fuori casa: $($st.internet)"
+          Stop-Process -Id $p.Id -Force
+
+      - name: Inno Setup
+        shell: pwsh
+        run: |
+          $iscc = 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe'
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress | Out-Null }
+          & $iscc "/DVersion=$env:VERSION" "/DStage=$PWD\stage" connettore\windows\connettore.iss
+          if ($LASTEXITCODE -ne 0) { throw 'Inno Setup non riuscito' }
+          Get-ChildItem dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: memento-connettore-${{ env.VERSION }}
+          path: dist/*.exe
+          retention-days: 30
+
+      - name: Release
+        if: startsWith(github.ref, 'refs/tags/connettore-v')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: Memento Connettore ${{ env.VERSION }}
+          files: dist/*.exe
+          prerelease: true

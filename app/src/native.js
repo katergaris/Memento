@@ -551,7 +551,7 @@
   const RS = () => window.MementoRelaySync;
   let relayRunning = null;
   const Relay = {
-    settings: () => pref(RELAY_KEY, { urls: [], token: '', hubId: '', hubName: '', peerId: '', peerServer: '', via: '', seen: {}, access: {}, idSent: '', last: null, error: '' }),
+    settings: () => pref(RELAY_KEY, { urls: [], token: '', hubId: '', hubName: '', peerId: '', peerServer: '', deviceId: '', userUrls: [], via: '', seen: {}, access: {}, idSent: '', last: null, error: '' }),
     connected: () => !!Relay.settings().token,
     save(patch) { setPref(RELAY_KEY, { ...Relay.settings(), ...patch }); },
     // Computer con il connettore sullo stesso Wi-Fi (richiesta UDP nativa).
@@ -597,25 +597,29 @@
         const hit = await RS().reach(s.urls, s.hubId);
         let conn;
         let link = null;
-        if (hit) conn = { url: hit.base, token: s.token, seen: s.seen, access: s.access, idSent: s.idSent };
+        // la chiave non viaggia: le richieste sono firmate (dopo il primo giro)
+        const base = { token: s.token, deviceId: s.deviceId, seen: s.seen, access: s.access, idSent: s.idSent };
+        if (hit) conn = { url: hit.base, ...base };
         else if (s.peerId) {
           try { link = await Relay.openPeer(s.peerId, s.peerServer); } catch (_) { throw new Error(tr('relay_unreachable', { name: s.hubName || 'PC' })); }
-          conn = { url: 'http://connettore', token: s.token, seen: s.seen, access: s.access, idSent: s.idSent };
+          conn = { url: 'http://connettore', ...base };
         } else throw new Error(tr('relay_unreachable', { name: s.hubName || 'PC' }));
         let res;
-        let hub = null;
+        let me = null;
         try {
           res = await RS().run(engine, conn, link ? link.fetch : undefined);
-          // connettori aggiornati: l'indirizzo per fuori casa si impara qui
-          if (!s.peerId || hit) hub = (await RS().client(conn.url, s.token, link ? link.fetch : undefined)('GET', '/me')).hub;
+          // indirizzi aggiornati del connettore (Wi-Fi, Tailscale, pubblico, PeerJS)
+          me = await RS().client(conn.url, s.token, link ? link.fetch : undefined, s.deviceId || undefined)('GET', '/me');
         } catch (e) {
           if (e.status === 401) { Relay.save({ token: '', error: tr('relay_unlinked') }); throw new Error(tr('relay_unlinked')); }
           throw e;
         } finally { if (link) link.close(); }
-        // l'indirizzo che ha risposto passa in testa
-        const urls = hit ? [hit.base, ...s.urls.filter((u) => u !== hit.base)] : s.urls;
-        Relay.save({ urls, hubName: (hub && hub.name) || (hit && hit.info.name) || s.hubName, peerId: hub ? (hub.peerId || '') : s.peerId, peerServer: hub ? (hub.peerServer || '') : s.peerServer,
-          via: hit ? 'wifi' : 'internet', seen: conn.seen, access: conn.access, idSent: conn.idSent, last: new Date().toISOString(), error: '' });
+        const hub = (me && me.hub) || {};
+        // ordine: quello che ha risposto, quelli aggiunti a mano, quelli del connettore
+        const learned = [...(hub.addresses || []).map((a) => RS().normalizeUrl(a)), hub.publicUrl ? RS().normalizeUrl(hub.publicUrl) : ''].filter(Boolean);
+        const urls = [...new Set([...(hit ? [hit.base] : []), ...(s.userUrls || []), ...s.urls, ...learned])].slice(0, 12);
+        Relay.save({ urls, hubName: hub.name || (hit && hit.info.name) || s.hubName, peerId: me ? (hub.peerId || '') : s.peerId, peerServer: me ? (hub.peerServer || '') : s.peerServer,
+          deviceId: (me && me.deviceId) || s.deviceId, via: hit ? 'wifi' : 'internet', seen: conn.seen, access: conn.access, idSent: conn.idSent, last: new Date().toISOString(), error: '' });
         return res;
       })();
       try { return await relayRunning; } catch (e) {
@@ -657,15 +661,48 @@
       body.querySelector('[data-search]').addEventListener('click', search);
       body.querySelector('[data-manual]').addEventListener('submit', async (e) => {
         e.preventDefault();
-        const url = RS().normalizeUrl(e.target.addr.value);
+        const text = e.target.addr.value;
+        const inv = RS().parseInvite(text);
+        if (inv) { pairInvite(inv); return; }
+        const url = RS().normalizeUrl(text);
         if (!url) { ui.toast(tr('relay_address_invalid')); return; }
         pair(url);
       });
+      const askName = async () => {
+        const name = engine.identityName() || (await ui.askValue(tr('relay_phone_name'), { label: tr('relay_phone_name'), value: tr('relay_phone_default') }));
+        if (name && !engine.identityName()) await engine.setIdentityName(name);
+        return name;
+      };
+      const linked = async (url, r) => {
+        setPref(RELAY_KEY, { ...Relay.settings(), urls: url ? [url] : [], userUrls: url ? [url] : [], token: r.token, deviceId: r.deviceId || '', hubId: r.hub.hubId, hubName: r.hub.name, peerId: r.hub.peerId || '', peerServer: r.hub.peerServer || '', seen: {}, access: {}, idSent: '', error: '' });
+        ui.toast(tr('relay_linked', { name: r.hub.name }));
+        try { await Relay.run(engine); } catch (e) { ui.toast(e.message); }
+        if (onDone) onDone();
+      };
+      // Invito di un'altra casa: subito collegato, dal suo indirizzo o da PeerJS.
+      const pairInvite = async (inv) => {
+        const name = await askName();
+        if (!name) return;
+        ui.closeModal();
+        ui.toast(tr('relay_connecting'));
+        let link = null;
+        try {
+          let base = inv.url && (await RS().reach([inv.url])) ? inv.url : '';
+          if (!base) { link = await Relay.openPeer(inv.peerId); base = 'http://connettore'; }
+          const f = link ? link.fetch : undefined;
+          const start = await RS().pairStart(base, name, f, inv.secret);
+          const r = await RS().pairWait(base, start.request, { fetchFn: f, intervalMs: 500, timeoutMs: 15000 });
+          if (link) { link.close(); link = null; }
+          if (r.status !== 'approved') { ui.toast(tr('relay_expired')); return; }
+          await linked(inv.url && base === inv.url ? inv.url : '', r);
+        } catch (e) {
+          ui.toast(e.status === 403 ? tr('relay_invite_invalid') : tr('relay_unreachable', { name: 'PC' }));
+        } finally { if (link) link.close(); }
+      };
       const pair = async (url) => {
         let start;
-        const name = engine.identityName() || (await ui.askValue(tr('relay_phone_name'), { label: tr('relay_phone_name'), value: tr('relay_phone_default') }));
+        const name = await askName();
         if (!name) return;
-        if (!engine.identityName()) await engine.setIdentityName(name);
         try { start = await RS().pairStart(url, name); } catch (e) { ui.toast(e.status ? e.message : tr('relay_unreachable', { name: url })); return; }
         const wait = ui.el(`<div class="modal-body" style="padding:0;text-align:center">
           <p class="card-sub">${esc(tr('relay_confirm_on_pc'))}</p><div class="relay-code"></div>
@@ -679,10 +716,7 @@
         if (r.status === 'cancelled') return;
         ui.closeModal();
         if (r.status !== 'approved') { ui.toast(tr(r.status === 'refused' ? 'relay_refused' : 'relay_expired')); return; }
-        setPref(RELAY_KEY, { ...Relay.settings(), urls: [url], token: r.token, hubId: r.hub.hubId, hubName: r.hub.name, peerId: r.hub.peerId || '', peerServer: r.hub.peerServer || '', seen: {}, access: {}, idSent: '', error: '' });
-        ui.toast(tr('relay_linked', { name: r.hub.name }));
-        try { await Relay.run(engine); } catch (e) { ui.toast(e.message); }
-        if (onDone) onDone();
+        await linked(url, r);
       };
       ui.openModal(tr('relay_title'), body);
       search();
@@ -711,10 +745,11 @@
           paint();
         });
         btn(tr('relay_address_add'), false, async () => {
-          const v = await ui.askValue(tr('relay_address_add'), { label: tr('relay_address_ph') });
+          const v = await ui.askValue(tr('relay_address_add'), { label: tr('relay_address_label') });
           const url = RS().normalizeUrl(v);
           if (!url) return;
-          Relay.save({ urls: [...new Set([...Relay.settings().urls, url])] });
+          const cur = Relay.settings();
+          Relay.save({ urls: [...new Set([...cur.urls, url])], userUrls: [...new Set([...(cur.userUrls || []), url])] });
           ui.toast(tr('relay_address_saved'));
         });
         btn(tr('sync_disconnect'), false, () => { Relay.disconnect(); paint(); });

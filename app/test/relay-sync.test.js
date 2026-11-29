@@ -34,8 +34,25 @@ async function link(h, name) {
   h.relay.admin.approve(req.id);
   const r = await RS.pairWait(h.url, request, { intervalMs: 10 });
   assert.equal(r.status, 'approved');
-  return { url: h.url, token: r.token, hubId: r.hub.hubId };
+  return { url: h.url, token: r.token, hubId: r.hub.hubId, deviceId: r.deviceId };
 }
+
+test('codice d\'invito', () => {
+  const inv = RS.parseInvite('MEMENTO-INV1 abcdefghijklmnop memento-0123456789abcdef0123456789abcdef casa.duckdns.org:47600');
+  assert.deepEqual(inv, { secret: 'abcdefghijklmnop', peerId: 'memento-0123456789abcdef0123456789abcdef', url: 'http://casa.duckdns.org:47600' });
+  assert.equal(RS.parseInvite('ciao'), null);
+});
+
+test('ricerca degli indirizzi: tutti insieme, vince il primo dell\'elenco che risponde', async () => {
+  const h = await hub();
+  try {
+    const t0 = Date.now();
+    const r = await RS.reach(['http://10.255.255.1:47600', 'http://127.0.0.1:1', h.url], null, undefined, 1500);
+    assert.equal(r.base, h.url);
+    assert.ok(Date.now() - t0 < 2500);
+    assert.equal(await RS.reach(['http://127.0.0.1:1'], null), null);
+  } finally { await h.close(); }
+});
 
 test('indirizzi scritti a mano', () => {
   assert.equal(RS.normalizeUrl('192.168.1.20'), 'http://192.168.1.20:47600');

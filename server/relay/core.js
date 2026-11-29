@@ -77,6 +77,7 @@ function createRelay({ store, name = 'Memento', version = '1', onRequest = null,
     devices: state.devices || [],
     requests: (state.requests || []).filter((r) => Date.now() - Date.parse(r.created) < REQUEST_TTL),
     files: state.files || {},
+    invites: (state.invites || []).filter((i) => Date.parse(i.expires) > Date.now()),
   };
   const save = () => store.save(state);
   save();
@@ -89,6 +90,13 @@ function createRelay({ store, name = 'Memento', version = '1', onRequest = null,
     state.requests = state.requests.filter((r) => Date.now() - Date.parse(r.created) < REQUEST_TTL && !(r.status !== 'waiting' && r.delivered));
     if (state.requests.length !== before) save();
   };
+  function approveRequest(req, guestOf) {
+    const token = crypto.randomBytes(24).toString('base64url');
+    const dev = { id: rid(8), name: req.name, tokenHash: hash(token), created_at: now(), last_seen: null, guest: guestOf !== undefined ? (guestOf || true) : undefined };
+    state.devices.push(dev);
+    Object.assign(req, { status: 'approved', token, deviceId: dev.id });
+    return dev;
+  }
   const deviceFor = (token) => {
     if (!token) return null;
     const h = hash(token);
@@ -105,7 +113,17 @@ function createRelay({ store, name = 'Memento', version = '1', onRequest = null,
     if (state.requests.filter((r) => r.status === 'waiting').length >= MAX_PENDING) throw err(429, 'Troppe richieste in attesa');
     const devName = String((body && body.name) || '').trim().slice(0, 60) || 'Telefono';
     const req = { id: rid(16), name: devName, code: String(crypto.randomInt(0, 10000)).padStart(4, '0'), created: now(), status: 'waiting' };
+    // Invito (persona di un'altra casa): vale una volta, niente conferma.
+    const inviteHash = body && body.invite ? hash(String(body.invite)) : null;
+    const inv = inviteHash && state.invites.find((i) => i.hash === inviteHash && Date.parse(i.expires) > Date.now());
+    if (body && body.invite && !inv) throw err(403, 'Invito non valido o scaduto');
     state.requests.push(req);
+    if (inv) {
+      state.invites = state.invites.filter((i) => i !== inv);
+      approveRequest(req, inv.label);
+      save();
+      return { request: req.id, code: req.code, invited: true };
+    }
     save();
     if (onRequest) { try { onRequest(req); } catch (_) { /* solo un avviso */ } }
     return { request: req.id, code: req.code };
@@ -125,8 +143,28 @@ function createRelay({ store, name = 'Memento', version = '1', onRequest = null,
     return { status: 'approved', token, deviceId: req.deviceId, hub: privateInfo() };
   }
 
-  function authenticate(token, ip) {
-    const dev = deviceFor(token);
+  // Due modi: "Bearer <chiave>" oppure, senza mandare la chiave (indirizzi
+  // pubblici senza HTTPS), "MementoSig dev=..,ts=..,sig=.." con
+  // sig = HMAC-SHA256(sha256(chiave), metodo\npercorso\nts\nsha256(corpo)).
+  const seenSigs = new Map();
+  function verifySig(header, method, sub, bodyText) {
+    const f = {};
+    header.replace(/^MementoSig\s+/i, '').split(',').forEach((kv) => { const [k, v] = kv.trim().split('='); f[k] = v; });
+    const dev = state.devices.find((d) => d.id === f.dev);
+    const ts = Number(f.ts);
+    if (!dev || !ts || Math.abs(Date.now() - ts) > 5 * 60 * 1000 || !/^[0-9a-f]{64}$/.test(f.sig || '')) return null;
+    const bodyHash = crypto.createHash('sha256').update(bodyText || '').digest('hex');
+    const want = crypto.createHmac('sha256', dev.tokenHash).update(`${method}\n${sub}\n${ts}\n${bodyHash}`).digest();
+    if (!crypto.timingSafeEqual(want, Buffer.from(f.sig, 'hex'))) return null;
+    // la stessa firma non vale due volte
+    const t = Date.now();
+    for (const [k, exp] of seenSigs) if (exp < t) seenSigs.delete(k);
+    if (seenSigs.has(f.sig)) return null;
+    seenSigs.set(f.sig, t + 10 * 60 * 1000);
+    return dev;
+  }
+  function authenticate(token, ip, sig) {
+    const dev = sig ? verifySig(sig.header, sig.method, sig.sub, sig.body) : deviceFor(token);
     if (!dev) {
       if (!badKeyLimit(ip || '?')) throw err(429, 'Troppi tentativi');
       throw err(401, 'Telefono non collegato');
@@ -186,20 +224,28 @@ function createRelay({ store, name = 'Memento', version = '1', onRequest = null,
     approve(id) {
       const req = state.requests.find((r) => r.id === id && r.status === 'waiting');
       if (!req) throw err(404, 'Richiesta scaduta');
-      const token = crypto.randomBytes(24).toString('base64url');
-      const dev = { id: rid(8), name: req.name, tokenHash: hash(token), created_at: now(), last_seen: null };
-      state.devices.push(dev);
-      Object.assign(req, { status: 'approved', token, deviceId: dev.id });
+      const dev = approveRequest(req);
       save();
       return { id: dev.id, name: dev.name };
     },
+    // Invito per una persona di un'altra casa: codice da mandarle (vale una
+    // volta, 7 giorni). Ne resta solo l'impronta.
+    invite(label) {
+      const secret = crypto.randomBytes(12).toString('base64url');
+      const inv = { hash: hash(secret), label: String(label || '').trim().slice(0, 60), created: now(), expires: new Date(Date.now() + 7 * 86400000).toISOString() };
+      state.invites.push(inv);
+      save();
+      return { secret, expires: inv.expires };
+    },
+    invites() { return state.invites.filter((i) => Date.parse(i.expires) > Date.now()).map(({ label, created, expires, hash: h }) => ({ id: h.slice(0, 12), label, created, expires })); },
+    cancelInvite(id) { state.invites = state.invites.filter((i) => i.hash.slice(0, 12) !== id); save(); },
     refuse(id) {
       const req = state.requests.find((r) => r.id === id && r.status === 'waiting');
       if (!req) throw err(404, 'Richiesta scaduta');
       req.status = 'refused';
       save();
     },
-    devices() { return state.devices.map(({ id, name: n, created_at, last_seen }) => ({ id, name: n, created_at, last_seen })); },
+    devices() { return state.devices.map(({ id, name: n, created_at, last_seen, guest }) => ({ id, name: n, created_at, last_seen, guest: !!guest })); },
     removeDevice(id) {
       const before = state.devices.length;
       state.devices = state.devices.filter((d) => d.id !== id);
@@ -261,7 +307,8 @@ function createRelay({ store, name = 'Memento', version = '1', onRequest = null,
       }
       if (parts[0] === 'files' || parts[0] === 'me') {
         const auth = /^Bearer\s+(\S+)$/i.exec(authorization || '');
-        const dev = authenticate(auth && auth[1], ip);
+        const sig = /^MementoSig\s/i.test(authorization || '') ? { header: authorization, method: m, sub: sub || '/', body: bodyText } : null;
+        const dev = authenticate(auth && auth[1], ip, sig);
         if (parts[0] === 'me') return ok(200, { deviceId: dev.id, name: dev.name, hub: privateInfo() });
         if (parts.length === 1 && m === 'GET') return ok(200, list(url.searchParams.get('since')));
         if (parts.length === 2) {

@@ -135,3 +135,48 @@ test('freno alle richieste di collegamento', async () => {
     assert.strictEqual(last.status, 429);
   } finally { await t.close(); }
 });
+
+test('firma delle richieste: la chiave non viaggia, la firma non si riusa', async () => {
+  const crypto = require('crypto');
+  const t = await setup();
+  try {
+    const p = (await t.call('POST', '/pair', { body: { name: 'A' } })).data;
+    t.relay.admin.approve(t.relay.admin.requests()[0].id);
+    const ok = (await t.call('GET', `/pair/${p.request}`)).data;
+    const sign = (method, sub, body = '', ts = Date.now(), token = ok.token) => {
+      const key = crypto.createHash('sha256').update(token).digest('hex');
+      const bh = crypto.createHash('sha256').update(body).digest('hex');
+      return `MementoSig dev=${ok.deviceId},ts=${ts},sig=${crypto.createHmac('sha256', key).update(`${method}\n${sub}\n${ts}\n${bh}`).digest('hex')}`;
+    };
+    const base = `http://127.0.0.1:${t.server.address().port}/api/relay`;
+    const get = (auth, sub = '/files?since=0') => fetch(base + sub, { headers: { Authorization: auth } }).then((r) => r.status);
+    const h = sign('GET', '/files?since=0');
+    assert.strictEqual(await get(h), 200);
+    assert.strictEqual(await get(h), 401); // stessa firma due volte
+    assert.strictEqual(await get(sign('GET', '/files?since=0', '', Date.now() - 10 * 60 * 1000)), 401); // vecchia
+    assert.strictEqual(await get(sign('GET', '/files?since=0', '', Date.now(), 'altra-chiave')), 401);
+    assert.strictEqual(await get(sign('GET', '/files?since=1')), 401); // percorso diverso da quello firmato
+    const body = JSON.stringify({ v: 1 });
+    const put = await fetch(`${base}/files/share-ab.json`, { method: 'PUT', body, headers: { Authorization: sign('PUT', '/files/share-ab.json', body), 'Content-Type': 'application/json' } });
+    assert.strictEqual(put.status, 200);
+    const tampered = await fetch(`${base}/files/share-ab.json`, { method: 'PUT', body: '{"v":2}', headers: { Authorization: sign('PUT', '/files/share-ab.json', body) } });
+    assert.strictEqual(tampered.status, 401);
+  } finally { await t.close(); }
+});
+
+test('invito per una persona di un\'altra casa: una volta sola, senza conferma', async () => {
+  const t = await setup();
+  try {
+    const inv = t.relay.admin.invite('Utente B');
+    assert.strictEqual(t.relay.admin.invites().length, 1);
+    assert.strictEqual((await t.call('POST', '/pair', { body: { name: 'Telefono di B', invite: 'sbagliato' } })).status, 403);
+    const p = await t.call('POST', '/pair', { body: { name: 'Telefono di B', invite: inv.secret } });
+    assert.strictEqual(p.data.invited, true);
+    const st = (await t.call('GET', `/pair/${p.data.request}`)).data;
+    assert.strictEqual(st.status, 'approved');
+    assert.deepStrictEqual(t.relay.admin.devices().map((d) => [d.name, d.guest]), [['Telefono di B', true]]);
+    assert.strictEqual(t.relay.admin.invites().length, 0);
+    assert.strictEqual((await t.call('POST', '/pair', { body: { name: 'Altro', invite: inv.secret } })).status, 403);
+    assert.ok(!fs.readFileSync(path.join(t.dir, 'state.json'), 'utf8').includes(inv.secret));
+  } finally { await t.close(); }
+});
