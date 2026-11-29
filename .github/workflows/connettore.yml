@@ -53,7 +53,6 @@ jobs:
         shell: pwsh
         run: |
           $d = Join-Path $env:RUNNER_TEMP 'dati'
-          stage/memento-connettore.exe -e "require('./stage/app/connettore/node_modules/node-datachannel/polyfill'); console.log('webrtc ok')"
           $p = Start-Process stage/memento-connettore.exe -ArgumentList 'stage/app/connettore/service.js','--no-browser','--data',$d -PassThru -NoNewWindow
           Start-Sleep 6
           $info = Invoke-RestMethod http://127.0.0.1:47600/api/relay/info
@@ -61,6 +60,9 @@ jobs:
           $st = Invoke-RestMethod http://127.0.0.1:47600/admin/status -Headers @{ 'X-Memento-Admin' = '1' }
           "fuori casa: $($st.internet)"
           Stop-Process -Id $p.Id -Force
+          # "unavailable" = node-datachannel non caricato (WebRTC mancante)
+          if ($st.internet -eq 'unavailable') { throw 'WebRTC non disponibile nel pacchetto' }
+          $global:LASTEXITCODE = 0
 
       - name: Inno Setup
         shell: pwsh

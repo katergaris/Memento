@@ -4,7 +4,16 @@ Servizio da tenere acceso su un computer di casa: passa tra i telefoni le voci
 del Vault condivise (app Android, modalità "Sul telefono"). Riceve e consegna
 solo file già cifrati sui telefoni: non può leggerli.
 
-## Avvio (prova)
+## Installazione su Windows
+
+Scarica `Memento-Connettore-Setup-X.Y.Z.exe` dalle Release (`connettore-v*`) e
+installalo. Parte con Windows (si può togliere), mette un'icona vicino
+all'orologio (doppio clic = pagina del connettore, avvisi quando un telefono
+chiede di collegarsi) e apre il firewall solo sulle reti private. Si aggiorna
+dalla pagina quando esce una versione nuova. L'installatore lo costruisce
+`.github/workflows/connettore.yml` (Inno Setup, script in `windows/`).
+
+## Avvio a mano (prova, anche su Linux e macOS)
 
 ```bash
 cd connettore && npm install          # node-datachannel, per WebRTC
@@ -22,6 +31,20 @@ node connettore/service.js --port 47700 --data ./prova --no-browser
   pubblici di PeerJS, sempre cifrati. `--no-internet` lo spegne,
   `--peer-server host:porta/percorso` usa un altro server PeerJS.
 - Dati: `%LOCALAPPDATA%\Memento Connettore` su Windows, `~/.memento-connettore` altrove.
+
+- Indirizzo pubblico (facoltativo): nella pagina, sottodominio e token
+  DuckDNS e "Apri la porta sul router (UPnP)". Il connettore aggiorna DuckDNS,
+  apre la porta e avvisa se la linea è dietro CGNAT (lì non può funzionare).
+  Le richieste dei telefoni sono firmate: la chiave non viaggia, anche senza
+  HTTPS. I telefoni imparano da soli tutti gli indirizzi (Wi-Fi, Tailscale,
+  pubblico) e li provano insieme.
+
+## Persone di altre case
+
+Pagina del connettore → Crea invito: un codice `MEMENTO-INV1 …` da mandare
+alla persona (vale una volta, 7 giorni). Nell'app: Impostazioni → Connettore →
+Collega, incolla il codice nel campo dell'indirizzo. Si collega anche da
+lontano (PeerJS) e compare come "ospite".
 
 ## Collegare un telefono
 
