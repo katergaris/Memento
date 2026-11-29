@@ -311,7 +311,7 @@ test('condivisione di una voce: invito, visualizzazione, modifica, revoca', asyn
   await syncShares(drive, utenteA, 'a@example.com');
   assert.equal((await call(utenteA, `/vault/${v.id}/share`, 'POST', { email: 'non-valida' })).status, 400);
   const shared = (await call(utenteA, `/vault/${v.id}/share`, 'POST', { email: 'B@Example.com', role: 'reader' })).data;
-  assert.deepEqual(shared.share.members, [{ email: 'b@example.com', role: 'reader' }]);
+  assert.deepEqual(shared.share.members, [{ email: 'b@example.com', role: 'reader', name: 'b@example.com' }]);
 
   // primo giro: B non ha ancora pubblicato la chiave -> in attesa
   await syncShares(drive, utenteA, 'a@example.com');

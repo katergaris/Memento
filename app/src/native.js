@@ -542,5 +542,151 @@
     },
   };
 
-  window.MementoNative = { Notify, Bio, Sync, Update, ServerSync };
+  // ==================================================================
+  // CONNETTORE: servizio sul computer (o server di casa) che passa le voci
+  // del vault condivise tra i telefoni. Collegamento una volta sola con il
+  // codice confermato sul computer, poi sincronizzazione automatica.
+  // ==================================================================
+  const RELAY_KEY = 'memento-relay';
+  const RS = () => window.MementoRelaySync;
+  let relayRunning = null;
+  const Relay = {
+    settings: () => pref(RELAY_KEY, { urls: [], token: '', hubId: '', hubName: '', seen: {}, access: {}, idSent: '', last: null, error: '' }),
+    connected: () => !!Relay.settings().token,
+    save(patch) { setPref(RELAY_KEY, { ...Relay.settings(), ...patch }); },
+    // Computer con il connettore sullo stesso Wi-Fi (richiesta UDP nativa).
+    async discover() {
+      const P = plugin('RelayDiscovery');
+      if (!P) return [];
+      try {
+        const { found } = await P.find({ timeout: 2500, port: RS().PORT + 1 });
+        const seen = new Set();
+        return (found || []).filter((f) => f.hubId && !seen.has(f.hubId) && seen.add(f.hubId))
+          .map((f) => ({ url: `http://${f.address}:${f.port}`, name: f.name, hubId: f.hubId }));
+      } catch (_) { return []; }
+    },
+    async run(engine) {
+      if (relayRunning) return relayRunning;
+      relayRunning = (async () => {
+        const s = Relay.settings();
+        const hit = await RS().reach(s.urls, s.hubId);
+        if (!hit) throw new Error(tr('relay_unreachable', { name: s.hubName || 'PC' }));
+        const conn = { url: hit.base, token: s.token, seen: s.seen, access: s.access, idSent: s.idSent };
+        let res;
+        try { res = await RS().run(engine, conn); } catch (e) {
+          if (e.status === 401) { Relay.save({ token: '', error: tr('relay_unlinked') }); throw new Error(tr('relay_unlinked')); }
+          throw e;
+        }
+        // l'indirizzo che ha risposto passa in testa
+        const urls = [hit.base, ...s.urls.filter((u) => u !== hit.base)];
+        Relay.save({ urls, hubName: hit.info.name, seen: conn.seen, access: conn.access, idSent: conn.idSent, last: new Date().toISOString(), error: '' });
+        return res;
+      })();
+      try { return await relayRunning; } catch (e) {
+        if (Relay.connected()) Relay.save({ error: e.message });
+        throw e;
+      } finally { relayRunning = null; }
+    },
+    async auto(engine) {
+      if (!Relay.connected() || !engine.unlocked) return;
+      try {
+        const r = await Relay.run(engine);
+        // voci arrivate mentre si guarda il vault: si ridisegna
+        if (r && r.applied && window.MementoUI && /^#\/?vault/.test(location.hash)) window.MementoUI.render('vault', { fromHash: true });
+      } catch (_) { /* resta l'errore nello stato */ }
+    },
+    disconnect() { localStorage.removeItem(RELAY_KEY); },
+
+    // Ricerca, codice, attesa della conferma sul computer.
+    async connectFlow(ui, engine, onDone) {
+      const body = ui.el(`<div class="modal-body relay-connect" style="padding:0">
+        <div data-found class="relay-found"></div>
+        <form class="share-add" data-manual><input name="addr" required placeholder="${esc(tr('relay_address_ph'))}" autocomplete="off" inputmode="url" /><button type="submit" class="btn">${esc(tr('relay_connect_btn'))}</button></form>
+        <div class="form-actions"><button type="button" class="btn btn-ghost" data-cancel>${esc(tr('btn_cancel'))}</button><button type="button" class="btn" data-search>${esc(tr('relay_search_again'))}</button></div></div>`);
+      const found = body.querySelector('[data-found]');
+      let cancelled = false;
+      body.querySelector('[data-cancel]').addEventListener('click', () => { cancelled = true; ui.closeModal(); });
+      const search = async () => {
+        found.innerHTML = `<p class="card-sub">${esc(tr('relay_searching'))}</p>`;
+        const list = await Relay.discover();
+        if (cancelled) return;
+        found.innerHTML = list.length ? '' : `<p class="card-sub">${esc(tr('relay_none_found'))}</p>`;
+        list.forEach((pc) => {
+          const b = ui.el('<button type="button" class="btn btn-primary btn-block relay-pc"></button>');
+          b.textContent = pc.name;
+          b.addEventListener('click', () => pair(pc.url));
+          found.appendChild(b);
+        });
+      };
+      body.querySelector('[data-search]').addEventListener('click', search);
+      body.querySelector('[data-manual]').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const url = RS().normalizeUrl(e.target.addr.value);
+        if (!url) { ui.toast(tr('relay_address_invalid')); return; }
+        pair(url);
+      });
+      const pair = async (url) => {
+        let start;
+        const name = engine.identityName() || (await ui.askValue(tr('relay_phone_name'), { label: tr('relay_phone_name'), value: tr('relay_phone_default') }));
+        if (!name) return;
+        if (!engine.identityName()) await engine.setIdentityName(name);
+        try { start = await RS().pairStart(url, name); } catch (e) { ui.toast(e.status ? e.message : tr('relay_unreachable', { name: url })); return; }
+        const wait = ui.el(`<div class="modal-body" style="padding:0;text-align:center">
+          <p class="card-sub">${esc(tr('relay_confirm_on_pc'))}</p><div class="relay-code"></div>
+          <div class="form-actions"><button type="button" class="btn btn-ghost" data-cancel>${esc(tr('btn_cancel'))}</button></div></div>`);
+        wait.querySelector('.relay-code').textContent = start.code;
+        wait.querySelector('[data-cancel]').addEventListener('click', () => { cancelled = true; ui.closeModal(); });
+        ui.closeModal();
+        ui.openModal(tr('relay_title'), wait);
+        let r;
+        try { r = await RS().pairWait(url, start.request, { cancelled: () => cancelled }); } catch (e) { ui.closeModal(); ui.toast(e.message); return; }
+        if (r.status === 'cancelled') return;
+        ui.closeModal();
+        if (r.status !== 'approved') { ui.toast(tr(r.status === 'refused' ? 'relay_refused' : 'relay_expired')); return; }
+        setPref(RELAY_KEY, { ...Relay.settings(), urls: [url], token: r.token, hubId: r.hub.hubId, hubName: r.hub.name, seen: {}, access: {}, idSent: '', error: '' });
+        ui.toast(tr('relay_linked', { name: r.hub.name }));
+        try { await Relay.run(engine); } catch (e) { ui.toast(e.message); }
+        if (onDone) onDone();
+      };
+      ui.openModal(tr('relay_title'), body);
+      search();
+    },
+
+    // Blocco nelle Impostazioni.
+    block(ui, engine) {
+      const b = ui.el(`<div class="section-block"><h3>${esc(tr('relay_title'))}</h3><p class="card-sub" data-state></p>
+        <div class="card-actions" style="padding-top:10px" data-actions></div></div>`);
+      const state = b.querySelector('[data-state]');
+      const actions = b.querySelector('[data-actions]');
+      const btn = (label, primary, fn) => { const x = ui.el(`<button type="button" class="btn${primary ? ' btn-primary' : ''}"></button>`); x.textContent = label; x.addEventListener('click', fn); actions.appendChild(x); return x; };
+      const paint = () => {
+        const s = Relay.settings();
+        actions.innerHTML = '';
+        if (!Relay.connected()) {
+          state.textContent = s.error || '';
+          btn(tr('relay_connect'), true, () => Relay.connectFlow(ui, engine, paint));
+          return;
+        }
+        const whenTxt = s.last ? new Date(s.last).toLocaleString(window.MementoI18n.getLang() === 'en' ? 'en-GB' : 'it-IT', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—';
+        state.textContent = s.error ? tr('sync_error', { msg: s.error }) : tr('relay_state', { name: s.hubName, when: whenTxt });
+        btn(tr('relay_sync_now'), true, async () => {
+          state.textContent = tr('sync_running');
+          try { const r = await Relay.run(engine); ui.toast(r.applied || r.sent ? tr('relay_synced_n', { n: r.applied + r.sent }) : tr('relay_synced')); } catch (e) { ui.toast(e.message); }
+          paint();
+        });
+        btn(tr('relay_address_add'), false, async () => {
+          const v = await ui.askValue(tr('relay_address_add'), { label: tr('relay_address_ph') });
+          const url = RS().normalizeUrl(v);
+          if (!url) return;
+          Relay.save({ urls: [...new Set([...Relay.settings().urls, url])] });
+          ui.toast(tr('relay_address_saved'));
+        });
+        btn(tr('sync_disconnect'), false, () => { Relay.disconnect(); paint(); });
+      };
+      paint();
+      return b;
+    },
+  };
+
+  window.MementoNative = { Notify, Bio, Sync, Update, ServerSync, Relay };
 })();

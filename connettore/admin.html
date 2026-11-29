@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Memento Connettore</title>
+<link rel="icon" href="/icon.svg">
+<style>
+  :root {
+    --bg: #F2F3EE; --surface: #FFFFFF; --ink: #121318; --ink-dim: #6B6E78;
+    --navy: #141B33; --coral: #FF6B4A; --line: #E3E5DC; --danger: #C8362B;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.45 'Plus Jakarta Sans', 'Segoe UI', system-ui, sans-serif; }
+  main { max-width: 640px; margin: 0 auto; padding: 28px 20px 48px; }
+  header { display: flex; align-items: center; gap: 14px; margin-bottom: 24px; }
+  header img { width: 44px; height: 44px; border-radius: 12px; }
+  h1 { font-size: 20px; margin: 0; font-weight: 700; }
+  .pc { display: inline-flex; align-items: center; gap: 6px; color: var(--ink-dim); background: none; border: 0; padding: 0; font: inherit; cursor: pointer; }
+  .pc:hover { color: var(--ink); text-decoration: underline; }
+  .state { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--ink-dim); }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: #2DB36B; }
+  .dot.off { background: var(--danger); }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-dim); margin: 28px 0 10px; font-weight: 700; }
+  .request { background: var(--navy); color: #fff; border-radius: 22px; padding: 22px; margin-bottom: 14px; }
+  .request .who { font-size: 17px; font-weight: 700; }
+  .request .label { color: #AEB4C8; font-size: 13px; margin-top: 2px; }
+  .code { font-size: 56px; font-weight: 800; letter-spacing: .18em; color: var(--coral); margin: 10px 0 16px; font-variant-numeric: tabular-nums; }
+  .row-actions { display: flex; gap: 10px; }
+  button.btn { font: inherit; font-weight: 700; border-radius: 999px; padding: 11px 22px; border: 0; cursor: pointer; }
+  .btn-primary { background: var(--coral); color: var(--navy); }
+  .btn-ghost { background: transparent; color: #fff; border: 1.5px solid #3A4466 !important; }
+  .list { background: var(--surface); border-radius: 18px; overflow: hidden; }
+  .item { display: flex; align-items: center; gap: 12px; padding: 14px 18px; border-top: 1px solid var(--line); }
+  .item:first-child { border-top: 0; }
+  .item b { display: block; font-weight: 700; }
+  .item small { color: var(--ink-dim); }
+  .item .grow { flex: 1; min-width: 0; }
+  .btn-small { font: inherit; font-size: 13px; font-weight: 700; background: none; border: 1.5px solid var(--line); color: var(--danger); border-radius: 999px; padding: 6px 14px; cursor: pointer; }
+  .btn-small:hover { border-color: var(--danger); }
+  .empty { background: var(--surface); border-radius: 18px; padding: 18px; color: var(--ink-dim); }
+  .facts { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; background: var(--surface); border-radius: 18px; padding: 16px 18px; }
+  .facts dt { color: var(--ink-dim); }
+  .facts dd { margin: 0; font-variant-numeric: tabular-nums; word-break: break-all; }
+  .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--navy); color: #fff; padding: 10px 18px; border-radius: 999px; font-weight: 600; opacity: 0; transition: opacity .2s; pointer-events: none; }
+  .toast.show { opacity: 1; }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <img src="/icon.svg" alt="">
+    <div>
+      <h1>Memento Connettore</h1>
+      <button type="button" class="pc" id="pc" title="Rinomina"></button>
+    </div>
+    <span class="state"><span class="dot" id="dot"></span><span id="state">Acceso</span></span>
+  </header>
+
+  <section id="requests"></section>
+
+  <h2>Telefoni collegati</h2>
+  <div id="devices"></div>
+
+  <h2>Questo computer</h2>
+  <dl class="facts">
+    <dt>Indirizzi</dt><dd id="addr">—</dd>
+    <dt>Voci in transito</dt><dd id="files">—</dd>
+    <dt>Versione</dt><dd id="ver">—</dd>
+  </dl>
+</main>
+<div class="toast" id="toast"></div>
+<script>
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const api = async (method, path, body) => {
+    const res = await fetch(path, { method, headers: { 'X-Memento-Admin': '1', ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'Errore');
+    return data;
+  };
+  const toast = (t) => { const el = $('toast'); el.textContent = t; el.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('show'), 2200); };
+  const when = (iso) => {
+    if (!iso) return 'mai sincronizzato';
+    const d = new Date(iso);
+    const today = new Date().toDateString() === d.toDateString();
+    return 'ultima volta ' + (today ? 'oggi alle ' + d.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' }) : d.toLocaleString('it-IT', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }));
+  };
+  const size = (n) => n < 1024 ? n + ' B' : n < 1048576 ? (n / 1024).toFixed(0) + ' KB' : (n / 1048576).toFixed(1) + ' MB';
+
+  let lastReq = '';
+  async function paint() {
+    let st;
+    try { st = await api('GET', '/admin/status'); } catch (_) {
+      $('dot').classList.add('off'); $('state').textContent = 'Spento';
+      return;
+    }
+    $('dot').classList.remove('off'); $('state').textContent = 'Acceso';
+    $('pc').textContent = st.name;
+    document.title = st.requests.length ? `(${st.requests.length}) Memento Connettore` : 'Memento Connettore';
+
+    const reqKey = st.requests.map((r) => r.id).join();
+    if (reqKey !== lastReq) {
+      lastReq = reqKey;
+      $('requests').innerHTML = st.requests.map((r) => `<div class="request" data-id="${esc(r.id)}">
+        <div class="who">${esc(r.name)}</div><div class="label">Chiede di collegarsi · stesso codice sul telefono</div>
+        <div class="code">${esc(r.code)}</div>
+        <div class="row-actions"><button type="button" class="btn btn-primary" data-ok>Accetta</button><button type="button" class="btn btn-ghost" data-no>Rifiuta</button></div></div>`).join('');
+      $('requests').querySelectorAll('.request').forEach((el) => {
+        el.querySelector('[data-ok]').onclick = async () => { try { const d = await api('POST', `/admin/requests/${el.dataset.id}/approve`); toast(`${d.name} collegato`); } catch (e) { toast(e.message); } paint(); };
+        el.querySelector('[data-no]').onclick = async () => { try { await api('POST', `/admin/requests/${el.dataset.id}/refuse`); } catch (e) { toast(e.message); } paint(); };
+      });
+    }
+
+    $('devices').innerHTML = st.list.length
+      ? `<div class="list">${st.list.map((d) => `<div class="item" data-id="${esc(d.id)}"><span class="grow"><b>${esc(d.name)}</b><small>${esc(when(d.last_seen))}</small></span><button type="button" class="btn-small">Scollega</button></div>`).join('')}</div>`
+      : '<div class="empty">Nessun telefono · sul telefono: Impostazioni › Connettore › Collega</div>';
+    $('devices').querySelectorAll('.item').forEach((el) => {
+      el.querySelector('button').onclick = async () => {
+        try { await api('DELETE', `/admin/devices/${el.dataset.id}`); toast('Scollegato'); } catch (e) { toast(e.message); }
+        paint();
+      };
+    });
+    $('addr').textContent = st.addresses.join('  ·  ') || '—';
+    $('files').textContent = `${st.files} · ${size(st.size)}`;
+    $('ver').textContent = st.version;
+  }
+  $('pc').onclick = async () => {
+    const name = prompt('Nome di questo computer', $('pc').textContent);
+    if (!name) return;
+    try { await api('PUT', '/admin/name', { name }); } catch (e) { toast(e.message); }
+    paint();
+  };
+  paint();
+  setInterval(paint, 2000);
+</script>
+</body>
+</html>

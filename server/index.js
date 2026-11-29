@@ -49,6 +49,9 @@ const SESSION_MAX_AGE = sessionMaxAge();
 // alto, prima del parser generale e della sessione.
 const appStore = require('./routes/app-store');
 app.use('/api/app-store/phone', appStore.phone);
+// Connettore tra i telefoni (voci del vault condivise): chiave propria.
+const relayRoutes = require('./routes/relay');
+app.use('/api/relay', relayRoutes.phone);
 
 // 4 MB: le foto delle tessere (due immagini ridimensionate) viaggiano in JSON.
 app.use(express.json({ limit: '4mb' }));
@@ -182,6 +185,7 @@ app.use('/api/reminders', auth.requireAuth, require('./routes/reminders'));
 app.use('/api/cards', auth.requireAuth, require('./routes/cards'));
 app.use('/api/push', auth.requireAuth, require('./routes/push'));
 app.use('/api/search', auth.requireAuth, require('./routes/search'));
+app.use('/api/relay-admin', auth.requireAuth, relayRoutes.settings);
 app.use('/api/trash', auth.requireAuth, require('./routes/trash'));
 app.use('/api/backup', auth.requireAuth, require('./routes/backup'));
 app.use('/api/security', auth.requireAuth, require('./routes/security'));

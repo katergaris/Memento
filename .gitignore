@@ -5,6 +5,7 @@ data/*.db
 data/*.db-journal
 data/*.db-wal
 data/*.db-shm
+data/relay/
 uploads/*
 !uploads/.gitkeep
 !data/.gitkeep

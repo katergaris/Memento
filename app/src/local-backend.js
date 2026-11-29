@@ -847,7 +847,7 @@
         const { password, totp_secret, card_cvv, share, ...rest } = r;
         const out = { ...rest, hasTotp: !!totp_secret };
         if (share) {
-          out.share = { owner: share.owner, role: share.role, members: share.members.map(({ email, role }) => ({ email, role })), pending: (share.pending || []).slice() };
+          out.share = { owner: share.owner, ownerName: this.contactName(share.owner), role: share.role, members: share.members.map(({ email, role }) => ({ email, role, name: this.contactName(email) })), pending: (share.pending || []).slice() };
         }
         if (reveal) { out.password = password; if (card_cvv) out.cvv = card_cvv; }
         return out;
@@ -897,6 +897,7 @@
           type: VALID.includes(body.type) ? body.type : 'password', totp_secret: totp, card_cvv: body.card_cvv || null, card_expiry: body.card_expiry || null,
         }))));
       }
+      if (id === 'share-contacts' && method === 'GET') return this.shareContacts();
       if (id && sub === 'share') return this.vaultShare(method, id, h.a3, body, ser);
       if (id && sub === 'restore') return h.restore('vault');
       if (id && method === 'PUT') return h.mutate(() => {
@@ -933,7 +934,9 @@
     // a sua volta cifrata per la chiave pubblica di ogni persona (owner
     // compreso, per i suoi altri telefoni). Il trasporto (Google Drive) sta in
     // native.js: qui solo dati e cifratura, cosi' si prova tutto nei test.
-    myEmail() { return ((this.state.settings.identity || {}).email || '').toLowerCase(); }
+    // Chi sono nelle condivisioni: l'email Google se c'e' Drive, altrimenti
+    // "k:" + impronta della chiave pubblica (connettore sul computer).
+    myEmail() { const ident = this.state.settings.identity || {}; return (ident.email || ident.kid || '').toLowerCase(); }
     async ensureIdentity(email) {
       let ident = this.state.settings.identity;
       const clean = String(email || '').trim().toLowerCase();
@@ -945,12 +948,38 @@
         ident.email = clean;
         await this.save();
       }
-      return { email: ident.email, publicJwk: ident.publicJwk };
+      if (!ident.kid) {
+        ident.kid = 'k:' + (await MC.sha256Hex(await MC.publicJwkToRaw(ident.publicJwk))).slice(0, 24);
+        await this.save();
+      }
+      return { email: ident.email, kid: ident.kid, publicJwk: ident.publicJwk };
     }
-    async learnContact(email, publicJwk) {
+    // Nome da mostrare per un'identita' (email o "k:...").
+    contactName(id) {
+      if (!id) return '';
+      if (id === this.myEmail()) return this.identityLabel();
+      const names = this.state.settings.contactNames || {};
+      return names[id] || (String(id).startsWith('k:') ? 'Memento' : id);
+    }
+    // Persone a cui si puo' condividere senza email: i telefoni collegati
+    // allo stesso connettore.
+    shareContacts() {
+      const me = this.myEmail();
+      const names = this.state.settings.contactNames || {};
+      return Object.keys(this.state.settings.contacts || {}).filter((id) => id !== me && id.startsWith('k:'))
+        .map((id) => ({ id, name: names[id] || 'Memento' })).sort((a, b) => a.name.localeCompare(b.name));
+    }
+    async learnContact(email, publicJwk, name) {
       const clean = String(email || '').trim().toLowerCase();
       if (!clean || !publicJwk) return;
       const contacts = this.state.settings.contacts || {};
+      const names = this.state.settings.contactNames || {};
+      const label = String(name || '').trim().slice(0, 60);
+      if (label && names[clean] !== label) {
+        names[clean] = label;
+        this.state.settings.contactNames = names;
+        if (JSON.stringify(contacts[clean]) === JSON.stringify(publicJwk)) { await this.save(); return; }
+      }
       if (JSON.stringify(contacts[clean]) === JSON.stringify(publicJwk)) return;
       contacts[clean] = publicJwk;
       this.state.settings.contacts = contacts;
@@ -961,11 +990,13 @@
     async vaultShare(method, id, email, body, ser) {
       const r = this.find('vault', id) || fail(404, 'Voce non trovata');
       const me = this.myEmail();
-      if (!me) fail(400, 'Collega Google Drive nelle Impostazioni per condividere');
+      if (!me) fail(400, 'Collega Google Drive o il connettore nelle Impostazioni per condividere');
       if (r.share && r.share.role !== 'owner') fail(403, 'Solo chi ha creato la voce puo\' condividerla');
       if (method === 'POST') {
         const who = String(body.email || '').trim().toLowerCase();
-        if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(who)) fail(400, 'Indirizzo email non valido');
+        if (who.startsWith('k:')) {
+          if (!(this.state.settings.contacts || {})[who]) fail(400, 'Telefono sconosciuto: sincronizza e riprova');
+        } else if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(who)) fail(400, 'Indirizzo email non valido');
         if (who === me) fail(400, 'E\' il tuo indirizzo');
         const role = body.role === 'writer' ? 'writer' : 'reader';
         if (!r.share) r.share = { id: [...MC.randomBytes(16)].map((b) => b.toString(16).padStart(2, '0')).join(''), owner: me, role: 'owner', members: [], key: MC.toB64(MC.randomBytes(32)), fileId: null, removed: [], pending: [] };
@@ -1013,7 +1044,7 @@
         } else for (const m of [{ email: sh.owner, role: 'owner' }, ...sh.members]) {
           const pub = m.email === me ? ident.publicJwk : contacts[m.email];
           if (!pub) pending.push(m.email);
-          members.push({ email: m.email, role: m.role, wrapped: pub ? await MC.wrapFor(pub, MC.fromB64(sh.key)) : null });
+          members.push({ email: m.email, role: m.role, name: this.contactName(m.email), wrapped: pub ? await MC.wrapFor(pub, MC.fromB64(sh.key)) : null });
         }
         out.push({
           entryId: r.id, fileId: sh.fileId || null, owner: sh.owner, isOwner: sh.owner === me,
@@ -1041,6 +1072,11 @@
       if ((this.state.settings.leftShares || []).includes(file.id)) return { status: 'left' };
       const mine = (file.members || []).find((m) => m.email === me);
       if (!mine) return { status: 'not-member' };
+      // Nomi degli altri telefoni (connettore): solo etichette per l'elenco.
+      for (const m of file.members) if (m.name && m.email !== me && m.email.startsWith('k:')) {
+        const names = this.state.settings.contactNames || {};
+        if (!names[m.email]) { names[m.email] = String(m.name).slice(0, 60); this.state.settings.contactNames = names; }
+      }
       if (!mine.wrapped) return { status: 'pending', owner: file.owner };
       const raw = await MC.unwrapWith(this.state.settings.identity.privateJwk, mine.wrapped);
       const key = await MC.importKey(MC.toB64(raw));

@@ -79,7 +79,7 @@
     if (!N) return;
     clearTimeout(afterChanges.t1); clearTimeout(afterChanges.t2);
     afterChanges.t1 = setTimeout(() => N.Notify.reschedule(be).catch(() => {}), 3000);
-    if (engine) afterChanges.t2 = setTimeout(() => { N.Sync.auto(engine); N.ServerSync.auto(engine); }, 30000);
+    if (engine) afterChanges.t2 = setTimeout(() => { N.Sync.auto(engine); N.ServerSync.auto(engine); N.Relay.auto(engine); }, 30000);
   }
   function watch(be, engine) {
     const inner = be.request;
@@ -93,6 +93,8 @@
       }
       const res = await inner(path, opts);
       const authOk = res.ok && (path === '/auth/login' || path === '/auth/setup');
+      // Appena sbloccata: subito le voci condivise dal connettore.
+      if (authOk && engine && window.MementoNative) setTimeout(() => window.MementoNative.Relay.auto(engine), 1500);
       if (res.ok && (method !== 'GET' || authOk)) afterChanges(be, engine);
       if (res.ok && path === '/auth/status') {
         // La risposta si legge una volta sola: la si rilegge da qui.
@@ -152,11 +154,13 @@
       mode: 'local',
       engine: be,
       request: (path, opts) => be.request(path, opts),
-      // Condivisione di voci del vault (passa da Google Drive): solo se la
-      // build ha l'accesso a Google.
-      get canShare() { return !!(window.MementoNative && window.MementoNative.Sync.configured()); },
+      // Condivisione di voci del vault: passa dal connettore sul computer o
+      // da Google Drive (solo se la build ha l'accesso a Google).
+      get canShare() { const N = window.MementoNative; return !!(N && (N.Relay.connected() || N.Sync.configured())); },
+      get shareVia() { const N = window.MementoNative; return N && N.Relay.connected() ? 'relay' : 'drive'; },
       syncNow() {
         const N = window.MementoNative;
+        if (N && N.Relay.connected()) { N.Relay.run(be).catch((e) => window.MementoUI.toast(e.message)); return; }
         if (!N || !N.Sync.settings().on) { window.MementoUI.toast(tr('share_need_drive')); return; }
         N.Sync.run(be).catch((e) => window.MementoUI.toast(e.message));
       },
@@ -220,6 +224,7 @@
           window.MementoNative.Sync.renderPanel(sync, ui, be);
         }
 
+        if (window.MementoNative) root.appendChild(window.MementoNative.Relay.block(ui, be));
         if (window.MementoNative) root.appendChild(window.MementoNative.ServerSync.block(ui, be));
 
         const info = await (await be.request('/security')).json();
@@ -427,13 +432,19 @@
       if (location.hash && !/^#\/?(today)?$/.test(location.hash)) { history.back(); return; }
       App.exitApp();
     });
+    // Connettore: ogni 5 minuti mentre l'app e' aperta e sbloccata.
+    setInterval(() => {
+      const be = window.MementoBackend;
+      if (document.hidden || !be || be.mode !== 'local' || !be.engine.unlocked || !window.MementoNative) return;
+      window.MementoNative.Relay.auto(be.engine);
+    }, 5 * 60 * 1000);
     // Tornando all'app dopo un po', la modalita' locale si blocca da sola.
     let hiddenAt = 0;
     App.addListener('appStateChange', ({ isActive }) => {
       const be = window.MementoBackend;
       if (!be || be.mode !== 'local') return;
       if (!isActive) { hiddenAt = Date.now(); return; }
-      if (window.MementoNative && be.engine.unlocked) { window.MementoNative.Sync.auto(be.engine); window.MementoNative.ServerSync.auto(be.engine); }
+      if (window.MementoNative && be.engine.unlocked) { window.MementoNative.Sync.auto(be.engine); window.MementoNative.ServerSync.auto(be.engine); window.MementoNative.Relay.auto(be.engine); }
       if (hiddenAt && Date.now() - hiddenAt > 5 * 60 * 1000 && be.engine.unlocked) { be.engine.lock(); location.reload(); }
     });
   }

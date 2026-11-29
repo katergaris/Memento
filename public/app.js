@@ -223,12 +223,12 @@
     });
   }
   // Richiesta di un valore (es. importo) al posto di prompt().
-  function askValue(title, { label = '', inputmode = 'text', placeholder = '', type = 'text' } = {}) {
+  function askValue(title, { label = '', inputmode = 'text', placeholder = '', type = 'text', value = '' } = {}) {
     return new Promise((resolve) => {
       const form = el(`<form class="modal-body" style="padding:0"><div class="form-row"><label></label><input type="${type === 'password' ? 'password' : 'text'}" name="v" required /></div>
         <div class="form-actions"><button type="button" class="btn btn-ghost" data-no>${esc(tr('btn_cancel'))}</button><button type="submit" class="btn btn-primary">${esc(tr('btn_confirm'))}</button></div></form>`);
       form.querySelector('label').textContent = label;
-      form.v.setAttribute('inputmode', inputmode); form.v.placeholder = placeholder;
+      form.v.setAttribute('inputmode', inputmode); form.v.placeholder = placeholder; form.v.value = value;
       let done = false;
       form.addEventListener('submit', (e) => { e.preventDefault(); done = true; closeModal(); resolve(form.v.value); });
       form.querySelector('[data-no]').addEventListener('click', () => { done = true; closeModal(); resolve(null); });
@@ -1340,7 +1340,7 @@
       tip.classList.remove('ready');
       if (pulled > 80 && currentView) {
         haptic();
-        if (window.MementoBackend && window.MementoBackend.syncNow && window.MementoNative && window.MementoNative.Sync.settings().on) window.MementoBackend.syncNow();
+        if (window.MementoBackend && window.MementoBackend.syncNow && window.MementoNative && (window.MementoNative.Sync.settings().on || window.MementoNative.Relay.connected())) window.MementoBackend.syncNow();
         render(currentView, { fromHash: true });
       }
     });
@@ -3306,8 +3306,8 @@
       const received = !!(sh && sh.role !== 'owner');
       if (sh) {
         const line = received
-          ? tr(sh.role === 'reader' ? 'share_from_read' : 'share_from_write', { who: sh.owner })
-          : tr('share_with', { who: sh.members.map((m) => m.email).join(', ') });
+          ? tr(sh.role === 'reader' ? 'share_from_read' : 'share_from_write', { who: sh.ownerName || sh.owner })
+          : tr('share_with', { who: sh.members.map((m) => m.name || m.email).join(', ') });
         wrap.prepend(el(`<p class="share-line">${esc(line)}</p>`));
       }
       const canShare = window.MementoBackend && window.MementoBackend.canShare && !received;
@@ -3319,7 +3319,7 @@
       if (pass) actions.querySelector('.form-actions-side').appendChild(pass);
       if (canShare) {
         actions.querySelector('[data-share]').textContent = tr('btn_share');
-        actions.querySelector('[data-share]').addEventListener('click', () => { closeModal(); openShare(entry); });
+        actions.querySelector('[data-share]').addEventListener('click', () => { closeModal(); openShare(entry).catch((e) => toast(e.message)); });
       }
       if (actions.querySelector('[data-link]')) actions.querySelector('[data-link]').addEventListener('click', () => { closeModal(); openLinkToDossierModal('vault', entry.id, entry.site); });
       actions.querySelector('[data-del]').addEventListener('click', async () => {
@@ -3343,10 +3343,16 @@
     }
 
     // Condivisione: persone e permessi; il file arriva alla prossima
-    // sincronizzazione con Google Drive.
-    function openShare(entry) {
+    // sincronizzazione (connettore sul computer o Google Drive). Con il
+    // connettore si sceglie tra i telefoni collegati, senza email.
+    async function openShare(entry) {
+      const viaRelay = window.MementoBackend.shareVia === 'relay';
+      const contacts = viaRelay ? await api('/vault/share-contacts') : [];
+      const who = viaRelay
+        ? `<select name="email" required>${contacts.length ? '' : `<option value="">${esc(tr('share_no_phones'))}</option>`}${contacts.map((c) => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('')}</select>`
+        : `<input type="email" name="email" required placeholder="${esc(tr('share_email_placeholder'))}" autocomplete="email" />`;
       const wrap = el(`<div class="share-box"><div class="share-people"></div>
-        <form class="share-add"><input type="email" name="email" required placeholder="${esc(tr('share_email_placeholder'))}" autocomplete="email" />
+        <form class="share-add">${who}
         <select name="role"><option value="reader">${esc(tr('share_role_reader'))}</option><option value="writer">${esc(tr('share_role_writer'))}</option></select>
         <button type="submit" class="btn btn-primary">${esc(tr('share_add'))}</button></form></div>`);
       const people = wrap.querySelector('.share-people');
@@ -3355,7 +3361,7 @@
         ((e.share && e.share.members) || []).forEach((m) => {
           const waiting = (e.share.pending || []).includes(m.email);
           const row = el(`<div class="vd-row"><span class="vd-value"><b></b><small></small></span><span class="vd-acts"><button type="button" class="btn btn-sm btn-ghost btn-danger"></button></span></div>`);
-          row.querySelector('b').textContent = m.email;
+          row.querySelector('b').textContent = m.name || m.email;
           row.querySelector('small').textContent = (m.role === 'writer' ? tr('share_role_writer') : tr('share_role_reader')) + (waiting ? ' · ' + tr('share_waiting') : '');
           const rm = row.querySelector('button');
           rm.textContent = tr('share_remove');
@@ -3372,7 +3378,7 @@
       form.addEventListener('submit', async (e) => {
         e.preventDefault();
         const updated = await api(`/vault/${entry.id}/share`, { method: 'POST', body: JSON.stringify({ email: form.email.value, role: form.role.value }) });
-        form.email.value = '';
+        if (!viaRelay) form.email.value = '';
         form.querySelector('button[type="submit"]').disabled = false;
         paintPeople(updated);
         toast(tr('share_added'));
@@ -3410,7 +3416,7 @@
         card.querySelector('small').textContent = entry.username || TYPE_LABEL[entry.type] || '';
         if (entry.share) {
           const badge = el(`<span class="share-badge"></span>`);
-          badge.textContent = entry.share.role === 'owner' ? tr('share_badge_out') : tr('share_badge_in', { who: entry.share.owner.split('@')[0] });
+          badge.textContent = entry.share.role === 'owner' ? tr('share_badge_out') : tr('share_badge_in', { who: entry.share.ownerName || entry.share.owner.split('@')[0] });
           card.querySelector('.vtext').appendChild(badge);
         }
         const right = card.querySelector('.vright');
@@ -5266,6 +5272,50 @@
       });
       paintApp();
       root.appendChild(appBlock);
+    }
+
+    // Connettore dei telefoni: le voci del vault condivise tra telefoni "Sul
+    // telefono" passano da qui, cifrate. Qui si accettano i telefoni.
+    if (!window.MementoBackend) {
+      const relayBlock = el(`<div class="section-block"><h3>${esc(tr('relay_srv_title'))}</h3><p class="card-sub" data-state></p><p class="card-sub" data-addr></p>
+        <div data-requests></div><div data-devices></div></div>`);
+      relayBlock.querySelector('[data-addr]').textContent = tr('relay_srv_address', { url: location.origin });
+      let lastKey = '';
+      const paintRelay = async () => {
+        if (!relayBlock.isConnected && lastKey) { clearInterval(relayTimer); return; }
+        let st;
+        try { st = await api('/relay-admin/status'); } catch (_) { return; }
+        const key = JSON.stringify([st.requests, st.list]);
+        if (key === lastKey) return;
+        lastKey = key;
+        relayBlock.querySelector('[data-state]').textContent = st.list.length ? tr('relay_srv_status', { n: st.list.length }) : tr('relay_srv_none');
+        const reqs = relayBlock.querySelector('[data-requests]');
+        reqs.innerHTML = '';
+        st.requests.forEach((r) => {
+          const row = el(`<div class="relay-request"><span class="vd-value"><b></b><span class="relay-code"></span></span><span class="card-actions"><button type="button" class="btn btn-primary" data-ok></button><button type="button" class="btn btn-ghost" data-no></button></span></div>`);
+          row.querySelector('b').textContent = tr('relay_srv_request', { name: r.name });
+          row.querySelector('.relay-code').textContent = r.code;
+          row.querySelector('[data-ok]').textContent = tr('relay_accept');
+          row.querySelector('[data-no]').textContent = tr('relay_refuse');
+          row.querySelector('[data-ok]').addEventListener('click', async () => { await api(`/relay-admin/requests/${r.id}/approve`, { method: 'POST' }); paintRelay(); });
+          row.querySelector('[data-no]').addEventListener('click', async () => { await api(`/relay-admin/requests/${r.id}/refuse`, { method: 'POST' }); paintRelay(); });
+          reqs.appendChild(row);
+        });
+        const devs = relayBlock.querySelector('[data-devices]');
+        devs.innerHTML = '';
+        st.list.forEach((d) => {
+          const row = el(`<div class="vd-row relay-dev"><span class="vd-value"><b></b><small></small></span><span class="vd-acts"><button type="button" class="btn btn-sm btn-ghost btn-danger"></button></span></div>`);
+          row.querySelector('b').textContent = d.name;
+          row.querySelector('small').textContent = d.last_seen ? fmtDate(d.last_seen) : tr('relay_never');
+          const rm = row.querySelector('button');
+          rm.textContent = tr('relay_unlink');
+          rm.addEventListener('click', async () => { await api(`/relay-admin/devices/${d.id}`, { method: 'DELETE' }); paintRelay(); });
+          devs.appendChild(row);
+        });
+      };
+      const relayTimer = setInterval(paintRelay, 3000);
+      paintRelay();
+      root.appendChild(relayBlock);
     }
 
     const langBlock = el(`<div class="section-block"><h3>${esc(tr('settings_language'))}</h3><p class="card-sub">${esc(tr('settings_language_hint'))}</p></div>`);
