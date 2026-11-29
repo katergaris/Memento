@@ -75,9 +75,11 @@ jobs:
 
       - name: Prova dell'installatore (installa, avvio da solo, firewall, disinstalla)
         shell: pwsh
+        timeout-minutes: 6
         run: |
           $setup = (Get-ChildItem dist/*.exe | Select-Object -First 1).FullName
-          Start-Process $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/TASKS=startup' -Wait
+          # -Wait aspetterebbe anche l'icona avviata alla fine (non termina mai)
+          (Start-Process $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/TASKS=startup' -PassThru).WaitForExit()
           $app = Join-Path $env:ProgramFiles 'Memento Connettore'
           if (-not (Test-Path "$app\memento-connettore.exe")) { throw 'file non installati' }
           $ok = $false
@@ -91,8 +93,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'regola del firewall mancante' }
           $startup = Join-Path ([Environment]::GetFolderPath('Startup')) 'Memento Connettore.lnk'
           "avvio con Windows: $(Test-Path $startup)"
-          Start-Process "$app\unins000.exe" -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait
-          Start-Sleep 3
+          (Start-Process "$app\unins000.exe" -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -PassThru).WaitForExit()
+          Start-Sleep 8
           $still = $true
           try { Invoke-RestMethod http://127.0.0.1:47600/api/relay/info -TimeoutSec 2 | Out-Null } catch { $still = $false }
           if ($still) { throw 'il connettore resta acceso dopo la disinstallazione' }

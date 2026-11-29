@@ -52,8 +52,8 @@ Filename: "{sys}\wscript.exe"; Parameters: """{app}\Memento Connettore.vbs"""; D
 Filename: "{sys}\wscript.exe"; Parameters: """{app}\Memento Connettore.vbs"""; Flags: nowait skipifnotsilent runasoriginaluser
 
 [UninstallRun]
-Filename: "{sys}\taskkill.exe"; Parameters: "/F /IM memento-connettore.exe"; Flags: runhidden; RunOnceId: "StopConnettore"
 Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -Command ""Get-CimInstance Win32_Process -Filter \""Name='powershell.exe'\"" | Where-Object {{ $_.CommandLine -like '*Memento Connettore*tray.ps1*' } | ForEach-Object {{ Stop-Process -Id $_.ProcessId -Force }"""; Flags: runhidden; RunOnceId: "StopTray"
+Filename: "{sys}\taskkill.exe"; Parameters: "/F /IM memento-connettore.exe"; Flags: runhidden; RunOnceId: "StopConnettore"
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""Memento Connettore"""; Flags: runhidden; RunOnceId: "Firewall"
 
 [Code]
@@ -63,10 +63,10 @@ function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
   Code: Integer;
 begin
-  Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM memento-connettore.exe', '', SW_HIDE, ewWaitUntilTerminated, Code);
   Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
     '-NoProfile -Command "Get-CimInstance Win32_Process -Filter \"Name=''powershell.exe''\" | Where-Object { $_.CommandLine -like ''*Memento Connettore*tray.ps1*'' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }"',
     '', SW_HIDE, ewWaitUntilTerminated, Code);
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM memento-connettore.exe', '', SW_HIDE, ewWaitUntilTerminated, Code);
   Sleep(800);
   Result := '';
 end;
