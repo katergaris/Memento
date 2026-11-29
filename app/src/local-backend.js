@@ -872,6 +872,12 @@
         await this.save();
         return { imported, skipped, total: records.length };
       }
+      if (id === 'totp-known' && method === 'POST') {
+        if (!Array.isArray(body && body.secrets)) fail(400, 'Elenco dei segreti mancante');
+        const norm = (x) => String(x || '').replace(/[\s=]/g, '').toUpperCase();
+        const saved = new Set(this.live('vault').filter((r) => r.totp_secret).map((r) => norm(r.totp_secret)));
+        return { known: body.secrets.slice(0, 500).map((x) => saved.has(norm(x))) };
+      }
       if (id && sub === 'reveal') {
         const r = this.find('vault', id) || fail(404, 'Voce non trovata');
         if (this.hooks.confirmReveal && !(await this.hooks.confirmReveal(r))) fail(403, 'Conferma con impronta non riuscita');

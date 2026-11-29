@@ -2491,6 +2491,122 @@
     return { secret, issuer: params.get('issuer') || labelIssuer || '', account: (account || '').trim() };
   }
 
+  // Esportazione di Google Authenticator (otpauth-migration://): uno o piu'
+  // QR con piu' account. Si scelgono quali salvare come voci "Codici".
+  async function importAuthenticator(firstText) {
+    const OM = window.MementoOtpMigration;
+    let text = firstText;
+    if (!text) {
+      const result = await scanCode();
+      if (!result) return;
+      text = result.text;
+    }
+    let parsed = OM.parse(text);
+    if (!parsed) {
+      const single = parseOtpauth(text);
+      if (!single) { toast(tr('scan_not_authenticator')); return; }
+      parsed = { accounts: [{ ...single, type: 'totp', algorithm: 'SHA1', digits: 6, supported: true }], batchSize: 1, batchIndex: 0, batchId: null };
+    }
+    const accounts = [];
+    const seenQr = new Set();
+    const seenSecret = new Set();
+    let batchSize = 1, batchId = null;
+    let ignored = 0;
+    // Le chiavi gia' salvate (stesso segreto) si saltano: le controlla il
+    // server, che risponde solo si'/no.
+    const add = async (p) => {
+      if (batchId !== null && p.batchId !== null && p.batchId !== batchId) { toast(tr('authimport_other_export')); return; }
+      if (seenQr.has(p.batchIndex)) return;
+      seenQr.add(p.batchIndex);
+      batchSize = Math.max(batchSize, p.batchSize || 1);
+      if (p.batchId !== null) batchId = p.batchId;
+      const fresh = p.accounts.filter((a) => !seenSecret.has(a.secret));
+      fresh.forEach((a) => seenSecret.add(a.secret));
+      if (!fresh.length) return;
+      let known = fresh.map(() => false);
+      try { known = (await api('/vault/totp-known', { method: 'POST', body: JSON.stringify({ secrets: fresh.map((a) => a.secret) }) })).known; } catch (_) { /* server vecchio: si confronta solo il nome */ }
+      fresh.forEach((a, i) => { if (known[i]) ignored++; else accounts.push(a); });
+    };
+    await add(parsed);
+
+    // Stesso nome (o nome + account) ma chiave diversa: si mostra senza spunta.
+    const existing = (await api('/vault')).filter((v) => v.hasTotp);
+    const norm = (s) => String(s || '').trim().toLowerCase();
+    const sameName = (a) => existing.some((v) => norm(v.site) === norm(a.issuer || a.account)
+      && (!a.account || !v.username || norm(v.username) === norm(a.account)));
+
+    const body = el(`<div class="modal-body authimport" style="padding:0">
+      <p class="authimport-progress"></p>
+      <div class="authimport-list"></div>
+      <div class="form-actions">
+        <button type="button" class="btn btn-ghost" data-next>${phIcon('qr-code', 18)} ${esc(tr('authimport_next_qr'))}</button>
+        <button type="button" class="btn btn-primary" data-save></button>
+      </div>
+    </div>`);
+    const list = body.querySelector('.authimport-list');
+    const saveBtn = body.querySelector('[data-save]');
+    const nextBtn = body.querySelector('[data-next]');
+
+    const draw = () => {
+      list.innerHTML = '';
+      body.querySelector('.authimport-progress').textContent = [
+        batchSize > 1 ? tr('authimport_qr_count', { read: seenQr.size, total: batchSize }) : '',
+        ignored ? tr('authimport_ignored', { n: ignored }) : '',
+      ].filter(Boolean).join(' · ');
+      if (!accounts.length) list.appendChild(el(`<p class="authimport-empty">${esc(tr('authimport_none_new'))}</p>`));
+      nextBtn.classList.toggle('hidden', batchSize <= 1 || seenQr.size >= batchSize);
+      accounts.forEach((a, i) => {
+        const dup = sameName(a);
+        const reason = !a.supported ? tr('authimport_unsupported', { kind: a.type === 'hotp' ? 'HOTP' : `${a.algorithm} · ${a.digits}` })
+          : dup ? tr('authimport_same_name') : '';
+        const row = el(`<label class="check-row authimport-row${a.supported ? '' : ' is-disabled'}">
+          <input type="checkbox" data-i="${i}" ${a.supported && !dup && a.checked !== false ? 'checked' : ''} ${a.supported ? '' : 'disabled'} />
+          <span class="authimport-name"><b></b><small></small></span>
+        </label>`);
+        row.querySelector('b').textContent = a.issuer || a.account;
+        row.querySelector('small').textContent = [a.issuer ? a.account : '', reason].filter(Boolean).join(' · ');
+        row.querySelector('input').addEventListener('change', (e) => { a.checked = e.target.checked; count(); });
+        list.appendChild(row);
+      });
+      count();
+    };
+    const count = () => {
+      const n = list.querySelectorAll('input:checked').length;
+      saveBtn.textContent = tr('authimport_save', { n });
+      saveBtn.disabled = n === 0;
+    };
+
+    nextBtn.addEventListener('click', async () => {
+      const backdrop = body.closest('.modal-backdrop');
+      if (backdrop) backdrop.remove();
+      const result = await scanCode();
+      if (backdrop) { document.body.appendChild(backdrop); activeModal = backdrop; }
+      if (!result) return;
+      const p = OM.parse(result.text);
+      if (!p) { toast(tr('scan_not_authenticator')); return; }
+      await add(p);
+      draw();
+    });
+
+    saveBtn.addEventListener('click', async () => {
+      const chosen = [...list.querySelectorAll('input:checked')].map((c) => accounts[Number(c.dataset.i)]);
+      saveBtn.disabled = true;
+      let saved = 0;
+      for (const a of chosen) {
+        try {
+          await api('/vault', { method: 'POST', body: JSON.stringify({ site: a.issuer || a.account, username: a.issuer ? a.account : '', type: 'code', password: '', totp_secret: a.secret, tags: [] }) });
+          saved++;
+        } catch (_) { /* contata sotto come non salvata */ }
+      }
+      closeModal();
+      toast(saved === chosen.length ? tr('authimport_done', { n: saved }) : tr('authimport_partial', { n: saved, failed: chosen.length - saved }));
+      render('vault');
+    });
+
+    openModal(tr('authimport_title'), body);
+    draw();
+  }
+
   function vaultModal(existing, presetType) {
     const form = el(`
       <form class="modal-body" style="padding:0">
@@ -2574,6 +2690,20 @@
       const result = await scanCode();
       if (backdrop) { document.body.appendChild(backdrop); activeModal = backdrop; }
       if (!result) return;
+      const migration = window.MementoOtpMigration.parse(result.text);
+      if (migration) {
+        const ok = migration.accounts.filter((a) => a.supported);
+        // Un solo account: si compila il modulo; piu' account: importazione.
+        if (ok.length === 1 && migration.accounts.length === 1 && migration.batchSize <= 1) {
+          form.totp_secret.value = ok[0].secret;
+          if (!form.site.value) form.site.value = ok[0].issuer || ok[0].account;
+          if (form.username && !form.username.value && ok[0].account) form.username.value = ok[0].account;
+          return;
+        }
+        closeModal();
+        importAuthenticator(result.text);
+        return;
+      }
       const otp = parseOtpauth(result.text);
       if (!otp) { toast(tr('scan_not_totp')); return; }
       form.totp_secret.value = otp.secret;
@@ -2969,12 +3099,14 @@
         <h2>${esc(tr('nav_vault_title'))}</h2>
         <div class="view-header-actions">${backToDossierButtonHtml(opts)}
           <label class="icon-action" title="${esc(tr('btn_import_csv'))}" aria-label="${esc(tr('btn_import_csv'))}">${phIcon('file-csv', 22)}<input type="file" id="csv-input" accept=".csv" class="hidden" /></label>
+          <button type="button" class="icon-action" id="import-authenticator" title="${esc(tr('btn_import_authenticator'))}" aria-label="${esc(tr('btn_import_authenticator'))}">${phIcon('qr-code', 22)}</button>
           <button type="button" class="icon-action icon-action-primary" id="new-vault" title="${esc(tr('btn_new_vault_entry'))}" aria-label="${esc(tr('btn_new_vault_entry'))}">${phIcon('plus', 22)}</button>
         </div>
       </div>
     `));
     wireBackToDossier(root, opts);
 
+    root.querySelector('#import-authenticator').addEventListener('click', () => importAuthenticator());
     root.querySelector('#csv-input').addEventListener('change', async (e) => {
       const file = e.target.files[0];
       if (!file) return;

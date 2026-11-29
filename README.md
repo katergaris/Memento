@@ -51,7 +51,7 @@ Tema chiaro e scuro, automatico come il telefono:
 - **Note** — libere, con tag, `#hashtag` e checklist spuntabile
 - **Annota al volo** — sempre a un tocco (il tasto in alto su computer, il "+" su telefono); `@` collega a una cartella, `#` aggiunge un tag. Fuori da Oggi lo stesso tasto crea una voce della sezione aperta (una carta, una voce del vault, una spesa…); dentro una cartella aggiunge a quella cartella
 - **Progetti** — stato (da fare / in corso / fatto), checklist, scadenza, persone/contatti e budget
-- **Vault** — quattro tipi di voce cifrata (AES-256-GCM): **Account** (utente, password, codice 2FA), **Appunti** (IBAN, PIN, combinazioni), **Codici** (2FA e codici di recupero), **Carte** di pagamento; generatore di password e **import da CSV**
+- **Vault** — quattro tipi di voce cifrata (AES-256-GCM): **Account** (utente, password, codice 2FA), **Appunti** (IBAN, PIN, combinazioni), **Codici** (2FA e codici di recupero), **Carte** di pagamento; generatore di password, **import da CSV** e **da Google Authenticator** (QR di "Trasferisci account", anche su più QR)
 - **Carte** — tessere fedeltà e carte regalo come in un portafoglio: codice a barre o QR da mostrare alla cassa (con lo schermo al massimo), lettura con la fotocamera, foto della tessera, saldo e scadenza delle carte regalo, carte fissate in alto con la puntina, logo del negozio
 - **Spese ricorrenti** — abbonamenti digitali, spese fisiche e **finanziamenti**: totale mensile e prossimo addebito; per un finanziamento (numero di rate, rata, prima rata) rate pagate e mancanti, quota da pagare e ultima rata
 - **Drive** — documenti con nome personalizzato, anteprima (immagini e PDF) e scadenza opzionale

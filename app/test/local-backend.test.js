@@ -104,6 +104,14 @@ test('vault: la password si vede solo con reveal, il codice 2FA coincide con il 
   assert.equal((await call(be, '/vault', 'POST', { site: 'x', password: 'y', totp_secret: '1111' })).status, 400);
 });
 
+test('vault: totp-known come sul server', async () => {
+  const { be } = await fresh();
+  await call(be, '/vault', 'POST', { site: 'Servizio A', type: 'code', password: '', totp_secret: 'jbsw y3dp ehpk 3pxp' });
+  const r = await call(be, '/vault/totp-known', 'POST', { secrets: ['JBSWY3DPEHPK3PXP', 'MZXW6YTBOI'] });
+  assert.deepEqual(r.data, { known: [true, false] });
+  assert.equal((await call(be, '/vault/totp-known', 'POST', {})).status, 400);
+});
+
 test('vault: conferma con impronta richiesta dal telefono', async () => {
   const storage = memoryStorage();
   let allow = false;

@@ -123,3 +123,16 @@ test('voce di tipo carta: numero (in "password") e CVV sono entrambi cifrati e r
     assert.equal(revealed.cvv, '123');
   });
 });
+
+test('totp-known: dice quali segreti sono gia\' nel Vault, senza restituirli', async () => {
+  await withServer(async (base) => {
+    const post = (path, body) => fetch(base + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    await post('', { site: 'Servizio A', type: 'code', password: '', totp_secret: 'JBSW Y3DP EHPK 3PXP' });
+    const del = await post('', { site: 'Servizio B', type: 'code', password: '', totp_secret: 'MZXW6YTBOI' }).then((r) => r.json());
+    await fetch(`${base}/${del.id}`, { method: 'DELETE' });
+    const r = await post('/totp-known', { secrets: ['jbswy3dpehpk3pxp', 'MZXW6YTBOI', 'KRUGKIDROVUWG2ZA'] });
+    assert.equal(r.status, 200);
+    assert.deepEqual(await r.json(), { known: [true, false, false] }, 'nel Cestino non conta');
+    assert.equal((await post('/totp-known', {})).status, 400);
+  });
+});

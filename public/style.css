@@ -1551,3 +1551,14 @@ body.selecting .tabbar, body.selecting .header-search-btn { visibility: hidden; 
 .fl-page .cv-actions button svg { color: var(--fl-ink); }
 .fl-page .cv-actions button:hover { background: color-mix(in srgb, var(--fl-ink) 8%, transparent); }
 :root[data-theme="dark"] .fl-page .fl-fact.big .fl-value, :root[data-theme="dark"] .fl-page .fl-rel, :root[data-theme="dark"] .fl-page .cv-actions button svg { color: color-mix(in srgb, var(--fl-ink) 45%, #fff); }
+
+/* Importazione da Google Authenticator */
+.authimport-progress:empty { display: none; }
+.authimport-progress { margin: 0 0 8px; font-size: 13px; color: var(--text-muted); }
+.authimport-list { display: flex; flex-direction: column; gap: 2px; max-height: 55vh; overflow-y: auto; margin-bottom: 12px; }
+.authimport-row { padding: 6px 0; }
+.authimport-empty { margin: 4px 0; color: var(--text-muted); font-size: 14px; }
+.authimport-row.is-disabled { opacity: .5; cursor: default; }
+.authimport-name { display: flex; flex-direction: column; min-width: 0; }
+.authimport-name b { font-weight: 600; overflow-wrap: anywhere; }
+.authimport-name small { font-size: 12px; color: var(--text-muted); overflow-wrap: anywhere; }

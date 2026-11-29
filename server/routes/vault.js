@@ -108,6 +108,20 @@ router.get('/:id/totp', (req, res) => {
   res.json({ code, secondsRemaining });
 });
 
+// Quali di questi segreti TOTP sono gia' nel Vault (importazione da Google
+// Authenticator): risponde solo si'/no per ciascuno, i segreti salvati non
+// escono dal server.
+const normTotp = (s) => String(s || '').replace(/[\s=]/g, '').toUpperCase();
+router.post('/totp-known', (req, res) => {
+  const secrets = Array.isArray(req.body && req.body.secrets) ? req.body.secrets.slice(0, 500) : null;
+  if (!secrets) return res.status(400).json({ error: 'Elenco dei segreti mancante' });
+  const saved = new Set();
+  for (const row of db.prepare('SELECT totp_secret_encrypted FROM vault_entries WHERE deleted_at IS NULL AND totp_secret_encrypted IS NOT NULL').all()) {
+    try { saved.add(normTotp(decrypt(row.totp_secret_encrypted))); } catch (_) { /* voce illeggibile: non conta */ }
+  }
+  res.json({ known: secrets.map((s) => saved.has(normTotp(s))) });
+});
+
 function encryptTotpSecret(raw) {
   const clean = String(raw).replace(/\s/g, '');
   totp.base32Decode(clean); // lancia se non e' base32 valido
