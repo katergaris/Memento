@@ -479,11 +479,11 @@
 
   // ---------------- Effetto "decodifica" per il nome ----------------
   // Ogni carattere scorre tra simboli casuali prima di fermarsi su quello vero,
-  // con un piccolo ritardo crescente da sinistra a destra. Con loop: riparte
-  // ogni qualche secondo finche' il nome resta visibile (schermata di accesso),
-  // e si ferma da solo quando la schermata si chiude o la pagina va in secondo
-  // piano.
-  function decodeReveal(el, text, { loop = false, pause = 3200 } = {}) {
+  // con un piccolo ritardo crescente da sinistra a destra. Con loop: un'onda
+  // che passa lettera dopo lettera (il cursore la segue) e poi ricomincia,
+  // finche' il nome resta visibile (schermata di accesso); si ferma da sola
+  // quando la schermata si chiude o la pagina va in secondo piano.
+  function decodeReveal(el, text, { loop = false, pause = 900, step = 120 } = {}) {
     el.setAttribute('aria-label', text);
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       el.textContent = text;
@@ -501,13 +501,21 @@
     const visible = () => el.isConnected && el.offsetParent !== null && !document.hidden;
 
     const run = () => {
-      const churnStart = chars.map((_, i) => i * 28 + Math.random() * 35);
-      const lockTime = churnStart.map((t) => t + 150 + Math.random() * 160);
+      // onda: una lettera alla volta, con la successiva che parte poco prima
+      // che la precedente si fermi
+      const churnStart = loop ? chars.map((_, i) => i * step) : chars.map((_, i) => i * 28 + Math.random() * 35);
+      const lockTime = loop ? churnStart.map((t) => t + step * 1.5) : churnStart.map((t) => t + 150 + Math.random() * 160);
       const locked = chars.map(() => false);
       const start = performance.now();
       const timer = setInterval(() => {
         const elapsed = performance.now() - start;
         let allLocked = true;
+        if (loop) {
+          // il cursore sta subito dopo la lettera che si sta decodificando
+          const active = chars.findIndex((_, i) => !locked[i] && elapsed >= churnStart[i]);
+          const after = active >= 0 ? spans[active].nextSibling : null;
+          if (after && after !== caret) el.insertBefore(caret, after);
+        }
         chars.forEach((ch, i) => {
           if (locked[i]) return;
           if (elapsed >= lockTime[i]) {
@@ -524,6 +532,7 @@
         });
         if (!allLocked) return;
         clearInterval(timer);
+        el.appendChild(caret);
         if (!loop) { caret.remove(); return; }
         // prossimo giro solo se il nome si vede ancora
         const next = () => {
