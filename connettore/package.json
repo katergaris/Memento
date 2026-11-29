@@ -1,0 +1,11 @@
+{
+  "name": "memento-connettore",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Connettore tra i telefoni Memento: voci del vault condivise, cifrate sui telefoni.",
+  "main": "service.js",
+  "scripts": { "start": "node service.js" },
+  "dependencies": {
+    "node-datachannel": "^0.27.0"
+  }
+}

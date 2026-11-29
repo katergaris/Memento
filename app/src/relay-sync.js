@@ -74,6 +74,40 @@
     return { status: 'expired' };
   }
 
+  // Richieste del connettore attraverso un canale WebRTC (PeerJS, "json"):
+  // stesse rotte e risposte di HTTP, a pezzi da 5000 caratteri.
+  function tunnel(send, { timeoutMs = 20000 } = {}) {
+    let seq = 0;
+    const waiting = new Map();
+    const PART = 5000;
+    return {
+      receive(msg) {
+        if (!msg || msg.t !== 'res' || !waiting.has(msg.id)) return;
+        const w = waiting.get(msg.id);
+        w.parts = w.parts || new Array(Math.min(Number(msg.n) || 1, 2000));
+        w.parts[msg.i] = String(msg.s || '');
+        if (w.parts.filter((x) => x !== undefined).length < w.parts.length) return;
+        waiting.delete(msg.id);
+        clearTimeout(w.timer);
+        try { w.resolve(JSON.parse(w.parts.join(''))); } catch (e) { w.reject(e); }
+      },
+      fetch(url, opts = {}) {
+        const u = new URL(url);
+        const headers = opts.headers || {};
+        const req = { method: opts.method || 'GET', path: u.pathname.replace(/^\/api\/relay/, '') + u.search, auth: headers.Authorization || headers.authorization || '', body: opts.body || '' };
+        const id = `r${++seq}`;
+        const text = JSON.stringify(req);
+        return new Promise((resolve, reject) => {
+          const timer = setTimeout(() => { waiting.delete(id); reject(new Error('timeout')); }, timeoutMs);
+          waiting.set(id, { resolve, reject, timer, parts: null });
+          const n = Math.max(1, Math.ceil(text.length / PART));
+          try { for (let i = 0; i < n; i++) send({ t: 'req', id, i, n, s: text.slice(i * PART, (i + 1) * PART) }); } catch (e) { clearTimeout(timer); waiting.delete(id); reject(e); }
+        }).then((r) => ({ ok: r.status >= 200 && r.status < 400, status: r.status, text: async () => r.body || '', json: async () => JSON.parse(r.body || 'null') }));
+      },
+      fail(err) { for (const [id, w] of waiting) { clearTimeout(w.timer); w.reject(err); waiting.delete(id); } },
+    };
+  }
+
   const idFileName = async (id) => `id-${(await MC.sha256Hex(id)).slice(0, 32)}.json`;
   const shareName = (id) => `share-${id}.json`;
 
@@ -139,5 +173,5 @@
     return { applied, sent };
   }
 
-  return { PORT, normalizeUrl, client, reach, pairStart, pairWait, run, idFileName };
+  return { PORT, normalizeUrl, client, reach, pairStart, pairWait, run, idFileName, tunnel };
 });

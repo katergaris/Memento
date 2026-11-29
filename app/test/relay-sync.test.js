@@ -106,3 +106,44 @@ test('telefono scollegato dal computer: errore 401 chiaro', async () => {
     await assert.rejects(RS.run(a, ca), (e) => e.status === 401);
   } finally { await h.close(); }
 });
+
+test('fuori casa: stesse rotte attraverso il canale WebRTC, a pezzi', async () => {
+  const { channelHandler } = require('../../connettore/peer');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'relay-peer-'));
+  const relay = createRelay({ store: fileStore(dir), name: 'PC', extra: () => ({ peerId: 'memento-prova' }) });
+  // canale simulato: i messaggi passano come JSON (come il canale "json" di PeerJS)
+  const channel = () => {
+    let tun;
+    const server = channelHandler(relay.dispatch, (m) => setImmediate(() => tun.receive(JSON.parse(JSON.stringify(m)))), 'peer:x');
+    tun = RS.tunnel((m) => { const copy = JSON.parse(JSON.stringify(m)); setImmediate(() => server(copy)); });
+    return tun.fetch;
+  };
+  const viaPeer = async (name) => {
+    const f = channel();
+    const { request, code } = await RS.pairStart('http://connettore', name, f);
+    relay.admin.approve(relay.admin.requests().find((r) => r.code === code).id);
+    const r = await RS.pairWait('http://connettore', request, { fetchFn: f, intervalMs: 5 });
+    assert.equal(r.hub.peerId, 'memento-prova');
+    return { conn: { url: 'http://connettore', token: r.token }, f };
+  };
+  const a = await phone('A');
+  const b = await phone('B');
+  const pa = await viaPeer('A');
+  const pb = await viaPeer('B');
+  await RS.run(a, pa.conn, pa.f);
+  await RS.run(b, pb.conn, pb.f);
+  await RS.run(a, pa.conn, pa.f);
+  const [contact] = (await call(a, '/vault/share-contacts')).data;
+  // note lunghe: il file condiviso supera i 5000 caratteri di un pezzo
+  const v = (await call(a, '/vault', 'POST', { site: 'Banca', password: 'p-1', notes: 'x'.repeat(30000) })).data;
+  await call(a, `/vault/${v.id}/share`, 'POST', { email: contact.id });
+  assert.equal((await RS.run(a, pa.conn, pa.f)).sent, 1);
+  assert.equal((await RS.run(b, pb.conn, pb.f)).applied, 1);
+  const [got] = (await call(b, '/vault')).data;
+  assert.equal(got.notes.length, 30000);
+  assert.equal((await call(b, `/vault/${got.id}/reveal`)).data.password, 'p-1');
+  // senza chiave il canale risponde come HTTP
+  await assert.rejects(RS.client('http://connettore', 'sbagliata', channel())('GET', '/files'), (e) => e.status === 401);
+  // /info pubblico non mostra l'indirizzo per fuori casa
+  assert.equal(relay.info().peerId, undefined);
+});

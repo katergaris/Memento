@@ -65,7 +65,8 @@
 
   <h2>Questo computer</h2>
   <dl class="facts">
-    <dt>Indirizzi</dt><dd id="addr">—</dd>
+    <dt>Wi-Fi</dt><dd id="addr">—</dd>
+    <dt>Fuori casa</dt><dd id="net">—</dd>
     <dt>Voci in transito</dt><dd id="files">—</dd>
     <dt>Versione</dt><dd id="ver">—</dd>
   </dl>
@@ -123,6 +124,7 @@
       };
     });
     $('addr').textContent = st.addresses.join('  ·  ') || '—';
+    $('net').textContent = { online: 'Attivo', off: 'Spento', unavailable: 'Non disponibile', taken: 'In attesa', starting: 'Avvio…', offline: 'Non raggiungibile' }[st.internet] || '—';
     $('files').textContent = `${st.files} · ${size(st.size)}`;
     $('ver').textContent = st.version;
   }

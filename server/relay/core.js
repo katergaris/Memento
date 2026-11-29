@@ -66,7 +66,9 @@ function limiter(max, windowMs) {
   };
 }
 
-function createRelay({ store, name = 'Memento', version = '1', onRequest = null } = {}) {
+// extra(): dati del connettore che vedono solo i telefoni collegati (es. il
+// suo indirizzo PeerJS per raggiungerlo da fuori casa).
+function createRelay({ store, name = 'Memento', version = '1', onRequest = null, extra = null } = {}) {
   let state = store.load() || {};
   state = {
     hubId: state.hubId || rid(8),
@@ -95,6 +97,7 @@ function createRelay({ store, name = 'Memento', version = '1', onRequest = null 
 
   // ---------------- Telefoni ----------------
   function info() { return { kind: 'memento-relay', v: 1, name: state.name, hubId: state.hubId, version }; }
+  function privateInfo() { return { ...info(), ...(extra ? extra() : {}) }; }
 
   function pair(body, ip) {
     if (!pairLimit(ip || '?')) throw err(429, 'Troppe richieste, riprova tra qualche minuto');
@@ -119,7 +122,7 @@ function createRelay({ store, name = 'Memento', version = '1', onRequest = null 
     req.delivered = true;
     delete req.token;
     save();
-    return { status: 'approved', token, deviceId: req.deviceId, hub: info() };
+    return { status: 'approved', token, deviceId: req.deviceId, hub: privateInfo() };
   }
 
   function authenticate(token, ip) {
@@ -239,40 +242,50 @@ function createRelay({ store, name = 'Memento', version = '1', onRequest = null 
     });
     res.end(body);
   };
-  async function handle(req, res, sub, ip) {
+  // Richiesta gia' letta (anche dal canale WebRTC): torna {status, body}.
+  function dispatch(method, sub, authorization, bodyText, ip) {
+    const ok = (status, data) => ({ status, body: data === undefined ? '' : (typeof data === 'string' ? data : JSON.stringify(data)) });
     try {
       const url = new URL(sub || '/', 'http://x');
       const parts = url.pathname.split('/').filter(Boolean);
-      const m = req.method;
-      if (m === 'OPTIONS') return send(res, 204);
-      if (m === 'GET' && parts[0] === 'info' && parts.length === 1) return send(res, 200, info());
+      const m = method;
+      if (m === 'OPTIONS') return ok(204);
+      if (m === 'GET' && parts[0] === 'info' && parts.length === 1) return ok(200, info());
       if (parts[0] === 'pair') {
         if (m === 'POST' && parts.length === 1) {
           let body = {};
-          try { body = JSON.parse((await readBody(req)) || '{}'); } catch (_) { body = {}; }
-          return send(res, 201, pair(body, ip));
+          try { body = JSON.parse(bodyText || '{}'); } catch (_) { body = {}; }
+          return ok(201, pair(body, ip));
         }
-        if (m === 'GET' && parts.length === 2) return send(res, 200, pairStatus(parts[1]));
+        if (m === 'GET' && parts.length === 2) return ok(200, pairStatus(parts[1]));
       }
       if (parts[0] === 'files' || parts[0] === 'me') {
-        const auth = /^Bearer\s+(\S+)$/i.exec(req.headers.authorization || '');
+        const auth = /^Bearer\s+(\S+)$/i.exec(authorization || '');
         const dev = authenticate(auth && auth[1], ip);
-        if (parts[0] === 'me') return send(res, 200, { deviceId: dev.id, name: dev.name, hub: info() });
-        if (parts.length === 1 && m === 'GET') return send(res, 200, list(url.searchParams.get('since')));
+        if (parts[0] === 'me') return ok(200, { deviceId: dev.id, name: dev.name, hub: privateInfo() });
+        if (parts.length === 1 && m === 'GET') return ok(200, list(url.searchParams.get('since')));
         if (parts.length === 2) {
           const fname = decodeURIComponent(parts[1]);
-          if (m === 'GET') return send(res, 200, getFile(fname));
-          if (m === 'PUT') return send(res, 200, putFile(fname, await readBody(req), dev));
-          if (m === 'DELETE') return send(res, 200, deleteFile(fname));
+          if (m === 'GET') return ok(200, getFile(fname));
+          if (m === 'PUT') return ok(200, putFile(fname, bodyText, dev));
+          if (m === 'DELETE') return ok(200, deleteFile(fname));
         }
       }
-      return send(res, 404, { error: 'Endpoint non trovato' });
+      return ok(404, { error: 'Endpoint non trovato' });
     } catch (e) {
-      return send(res, e.status || 500, { error: e.status ? e.message : 'Errore interno' });
+      return ok(e.status || 500, { error: e.status ? e.message : 'Errore interno' });
     }
   }
+  async function handle(req, res, sub, ip) {
+    let bodyText = '';
+    if (req.method === 'POST' || req.method === 'PUT') {
+      try { bodyText = await readBody(req); } catch (e) { return send(res, e.status || 400, { error: e.message }); }
+    }
+    const out = dispatch(req.method, sub, req.headers.authorization, bodyText, ip);
+    return send(res, out.status, out.body);
+  }
 
-  return { info, pair, pairStatus, authenticate, list, getFile, putFile, deleteFile, admin, handle };
+  return { info, privateInfo, pair, pairStatus, authenticate, list, getFile, putFile, deleteFile, admin, handle, dispatch };
 }
 
 module.exports = { createRelay, fileStore, NAME_RE };

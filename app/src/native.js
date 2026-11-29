@@ -551,7 +551,7 @@
   const RS = () => window.MementoRelaySync;
   let relayRunning = null;
   const Relay = {
-    settings: () => pref(RELAY_KEY, { urls: [], token: '', hubId: '', hubName: '', seen: {}, access: {}, idSent: '', last: null, error: '' }),
+    settings: () => pref(RELAY_KEY, { urls: [], token: '', hubId: '', hubName: '', peerId: '', peerServer: '', via: '', seen: {}, access: {}, idSent: '', last: null, error: '' }),
     connected: () => !!Relay.settings().token,
     save(patch) { setPref(RELAY_KEY, { ...Relay.settings(), ...patch }); },
     // Computer con il connettore sullo stesso Wi-Fi (richiesta UDP nativa).
@@ -565,21 +565,57 @@
           .map((f) => ({ url: `http://${f.address}:${f.port}`, name: f.name, hubId: f.hubId }));
       } catch (_) { return []; }
     },
+    // Fuori casa: canale WebRTC verso il connettore tramite PeerJS (stesso
+    // server dell'app, o quello indicato dal connettore).
+    async openPeer(peerId, peerServer) {
+      await window.MementoUI.loadScript('/vendor/peerjs.min.js');
+      const custom = (peerServer || localStorage.getItem('memento-peer-server') || '').trim();
+      const m = custom && custom.match(/^(?:(https?):\/\/)?([^/:]+)(?::(\d+))?(\/.*)?$/);
+      const opts = m ? { host: m[2], port: Number(m[3]) || (m[1] === 'http' ? 80 : 443), path: m[4] || '/', secure: m[1] !== 'http', debug: 0 } : { debug: 0 };
+      const peer = new window.Peer(opts);
+      const close = () => { try { peer.destroy(); } catch (_) { /* gia' chiuso */ } };
+      try {
+        const conn = await new Promise((resolve, reject) => {
+          const t = setTimeout(() => reject(new Error('timeout')), 20000);
+          peer.on('error', (e) => { clearTimeout(t); reject(e); });
+          peer.on('open', () => {
+            const c = peer.connect(peerId, { reliable: true, serialization: 'json' });
+            c.on('open', () => { clearTimeout(t); resolve(c); });
+            c.on('error', (e) => { clearTimeout(t); reject(e); });
+          });
+        });
+        const tun = RS().tunnel((msg) => conn.send(msg));
+        conn.on('data', (msg) => tun.receive(msg));
+        conn.on('close', () => tun.fail(new Error('canale chiuso')));
+        return { fetch: tun.fetch, close };
+      } catch (e) { close(); throw e; }
+    },
     async run(engine) {
       if (relayRunning) return relayRunning;
       relayRunning = (async () => {
         const s = Relay.settings();
         const hit = await RS().reach(s.urls, s.hubId);
-        if (!hit) throw new Error(tr('relay_unreachable', { name: s.hubName || 'PC' }));
-        const conn = { url: hit.base, token: s.token, seen: s.seen, access: s.access, idSent: s.idSent };
+        let conn;
+        let link = null;
+        if (hit) conn = { url: hit.base, token: s.token, seen: s.seen, access: s.access, idSent: s.idSent };
+        else if (s.peerId) {
+          try { link = await Relay.openPeer(s.peerId, s.peerServer); } catch (_) { throw new Error(tr('relay_unreachable', { name: s.hubName || 'PC' })); }
+          conn = { url: 'http://connettore', token: s.token, seen: s.seen, access: s.access, idSent: s.idSent };
+        } else throw new Error(tr('relay_unreachable', { name: s.hubName || 'PC' }));
         let res;
-        try { res = await RS().run(engine, conn); } catch (e) {
+        let hub = null;
+        try {
+          res = await RS().run(engine, conn, link ? link.fetch : undefined);
+          // connettori aggiornati: l'indirizzo per fuori casa si impara qui
+          if (!s.peerId || hit) hub = (await RS().client(conn.url, s.token, link ? link.fetch : undefined)('GET', '/me')).hub;
+        } catch (e) {
           if (e.status === 401) { Relay.save({ token: '', error: tr('relay_unlinked') }); throw new Error(tr('relay_unlinked')); }
           throw e;
-        }
+        } finally { if (link) link.close(); }
         // l'indirizzo che ha risposto passa in testa
-        const urls = [hit.base, ...s.urls.filter((u) => u !== hit.base)];
-        Relay.save({ urls, hubName: hit.info.name, seen: conn.seen, access: conn.access, idSent: conn.idSent, last: new Date().toISOString(), error: '' });
+        const urls = hit ? [hit.base, ...s.urls.filter((u) => u !== hit.base)] : s.urls;
+        Relay.save({ urls, hubName: (hub && hub.name) || (hit && hit.info.name) || s.hubName, peerId: hub ? (hub.peerId || '') : s.peerId, peerServer: hub ? (hub.peerServer || '') : s.peerServer,
+          via: hit ? 'wifi' : 'internet', seen: conn.seen, access: conn.access, idSent: conn.idSent, last: new Date().toISOString(), error: '' });
         return res;
       })();
       try { return await relayRunning; } catch (e) {
@@ -643,7 +679,7 @@
         if (r.status === 'cancelled') return;
         ui.closeModal();
         if (r.status !== 'approved') { ui.toast(tr(r.status === 'refused' ? 'relay_refused' : 'relay_expired')); return; }
-        setPref(RELAY_KEY, { ...Relay.settings(), urls: [url], token: r.token, hubId: r.hub.hubId, hubName: r.hub.name, seen: {}, access: {}, idSent: '', error: '' });
+        setPref(RELAY_KEY, { ...Relay.settings(), urls: [url], token: r.token, hubId: r.hub.hubId, hubName: r.hub.name, peerId: r.hub.peerId || '', peerServer: r.hub.peerServer || '', seen: {}, access: {}, idSent: '', error: '' });
         ui.toast(tr('relay_linked', { name: r.hub.name }));
         try { await Relay.run(engine); } catch (e) { ui.toast(e.message); }
         if (onDone) onDone();
@@ -668,7 +704,7 @@
           return;
         }
         const whenTxt = s.last ? new Date(s.last).toLocaleString(window.MementoI18n.getLang() === 'en' ? 'en-GB' : 'it-IT', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—';
-        state.textContent = s.error ? tr('sync_error', { msg: s.error }) : tr('relay_state', { name: s.hubName, when: whenTxt });
+        state.textContent = s.error ? tr('sync_error', { msg: s.error }) : tr(s.via === 'internet' ? 'relay_state_internet' : 'relay_state', { name: s.hubName, when: whenTxt });
         btn(tr('relay_sync_now'), true, async () => {
           state.textContent = tr('sync_running');
           try { const r = await Relay.run(engine); ui.toast(r.applied || r.sent ? tr('relay_synced_n', { n: r.applied + r.sent }) : tr('relay_synced')); } catch (e) { ui.toast(e.message); }
