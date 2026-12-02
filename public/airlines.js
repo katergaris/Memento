@@ -39,7 +39,7 @@
     neos: S('#0D2E5C', '#FFFFFF', '#2B8FD6', '#1B4A8A'),
     dolomiti: S('#003C71', '#FFFFFF', '#003C71', '#00285A'),
     airbaltic: S('#C0D72F', '#1D1D1B', '#1D1D1B', '#D1E35A'),
-    aerlingus: S('#3E8A3A', '#FFFFFF', '#3E8A3A', '#2C6A29'),
+    aerlingus: S('#006272', '#FFFFFF', '#006272', '#004A57', ['#6CC24A']),
     pegasus: S('#F9B100', '#2B2B2B', '#2B2B2B', '#FFC533', ['#E4002B']),
   };
   // codice: [nome, stile (chiave di STYLES) oppure [fondo, testo, accento?, fascia?]];
@@ -134,6 +134,9 @@
     '6E': ['IndiGo', ['#001B94', '#FFFFFF']],
     MH: ['Malaysia Airlines', ['#00205B', '#FFFFFF', '#00205B', ['#CC0000']]],
     PR: ['Philippine Airlines', ['#003DA5', '#FFFFFF', '#003DA5', ['#CE1126']]],
+    CX: ['Cathay Pacific', ['#006564', '#FFFFFF', '#006564']],
+    GA: ['Garuda Indonesia', ['#00576B', '#FFFFFF', '#00576B', ['#8DC63F']]],
+    VN: ['Vietnam Airlines', ['#005F6A', '#FFFFFF', '#C8A15A']],
     QF: ['Qantas', ['#E40000', '#FFFFFF']],
     NZ: ['Air New Zealand', ['#000000', '#FFFFFF']],
     // Americhe
@@ -141,6 +144,7 @@
     B6: ['JetBlue', ['#003876', '#FFFFFF', '#0033A0']],
     WN: ['Southwest', ['#304CB2', '#FFFFFF', '#304CB2', ['#FFBF27', '#E51D23']]],
     AS: ['Alaska Airlines', ['#01426A', '#FFFFFF']],
+    WS: ['WestJet', ['#00A3AD', '#FFFFFF', '#1F2A44']],
     NK: ['Spirit', ['#FFE600', '#1D1D1B', '#1D1D1B']],
     AV: ['Avianca', ['#DA291C', '#FFFFFF']],
     LA: ['LATAM', ['#1B0088', '#FFFFFF', '#ED1650']],
@@ -217,7 +221,7 @@
     DXB: ['Dubai', 'Aeroporto internazionale'], AUH: ['Abu Dhabi', 'Zayed'], DOH: ['Doha', 'Hamad'],
     JFK: ['New York', 'John F. Kennedy'], EWR: ['New York', 'Newark Liberty'], BOS: ['Boston', 'Logan'], MIA: ['Miami', 'Aeroporto internazionale'],
     ORD: ['Chicago', 'O\'Hare'], LAX: ['Los Angeles', 'Aeroporto internazionale'], SFO: ['San Francisco', 'Aeroporto internazionale'],
-    YYZ: ['Toronto', 'Pearson'], YUL: ['Montréal', 'Pierre Elliott Trudeau'], GRU: ['San Paolo', 'Guarulhos'], EZE: ['Buenos Aires', 'Ezeiza'],
+    YYZ: ['Toronto', 'Pearson'], YYC: ['Calgary', 'Aeroporto internazionale'], YUL: ['Montréal', 'Pierre Elliott Trudeau'], GRU: ['San Paolo', 'Guarulhos'], EZE: ['Buenos Aires', 'Ezeiza'],
     BKK: ['Bangkok', 'Suvarnabhumi'], SIN: ['Singapore', 'Changi'], HND: ['Tokyo', 'Haneda'], NRT: ['Tokyo', 'Narita'],
     PEK: ['Pechino', 'Capitale'], HKG: ['Hong Kong', 'Aeroporto internazionale'], DEL: ['Delhi', 'Indira Gandhi'],
     MLE: ['Malé', 'Velana'], ZNZ: ['Zanzibar', 'Abeid Amani Karume'],
