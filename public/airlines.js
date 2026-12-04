@@ -39,10 +39,11 @@
     neos: S('#0D2E5C', '#FFFFFF', '#2B8FD6', '#1B4A8A'),
     dolomiti: S('#003C71', '#FFFFFF', '#003C71', '#00285A'),
     airbaltic: S('#C0D72F', '#1D1D1B', '#1D1D1B', '#D1E35A'),
-    aerlingus: S('#3E8A3A', '#FFFFFF', '#3E8A3A', '#2C6A29'),
+    aerlingus: S('#006272', '#FFFFFF', '#006272', '#004A57', ['#6CC24A']),
     pegasus: S('#F9B100', '#2B2B2B', '#2B2B2B', '#FFC533', ['#E4002B']),
   };
-  // codice: [nome, stile (chiave di STYLES) oppure [colore di fondo, colore del testo]]
+  // codice: [nome, stile (chiave di STYLES) oppure [fondo, testo, accento?, fascia?]];
+  // senza stile dedicato la sfumatura si calcola dal fondo (shade).
   const AIRLINES = {
     XZ: ['Aeroitalia', 'aeroitalia'],
     AZ: ['ITA Airways', 'ita'],
@@ -104,6 +105,53 @@
     AC: ['Air Canada', ['#D22630', '#FFFFFF']],
     SQ: ['Singapore Airlines', ['#02296C', '#FFFFFF']],
     TG: ['Thai Airways', ['#4B1E78', '#FFFFFF']],
+    // Europa
+    FB: ['Bulgaria Air', ['#00467F', '#FFFFFF']],
+    PS: ['Ukraine International', ['#0057B8', '#FFFFFF', '#FFD700']],
+    LG: ['Luxair', ['#00A1E4', '#FFFFFF', '#00739F']],
+    FI: ['Icelandair', ['#00205B', '#FFFFFF', '#F7B500']],
+    GQ: ['Sky Express', ['#12306B', '#FFFFFF']],
+    NT: ['Binter', ['#008C45', '#FFFFFF', '#008C45', ['#FFD200']]],
+    XQ: ['SunExpress', ['#FDB913', '#1E2850', '#1E2850']],
+    AH: ['Air Algérie', ['#E02826', '#FFFFFF']],
+    BJ: ['Nouvelair', ['#E30613', '#FFFFFF']],
+    LY: ['El Al', ['#0D2C6C', '#FFFFFF']],
+    // Medio Oriente e Africa
+    FZ: ['flydubai', ['#002E5D', '#FFFFFF', '#F47920']],
+    G9: ['Air Arabia', ['#E2231A', '#FFFFFF']],
+    SV: ['Saudia', ['#006937', '#FFFFFF', '#B8955A']],
+    ET: ['Ethiopian Airlines', ['#078930', '#FFFFFF', '#078930', ['#078930', '#FCDD09', '#DA121A']]],
+    KQ: ['Kenya Airways', ['#CC0000', '#FFFFFF']],
+    // Asia e Oceania
+    JL: ['Japan Airlines', ['#FFFFFF', '#CC0000', '#CC0000', ['#CC0000']]],
+    NH: ['ANA', ['#13448F', '#FFFFFF']],
+    KE: ['Korean Air', ['#00A0E2', '#FFFFFF', '#00539B']],
+    CA: ['Air China', ['#E30613', '#FFFFFF']],
+    MU: ['China Eastern', ['#1A3B85', '#FFFFFF', '#C8102E']],
+    CZ: ['China Southern', ['#008BD5', '#FFFFFF', '#E30613']],
+    HU: ['Hainan Airlines', ['#C8102E', '#FFFFFF', '#C8102E', ['#F2A900']]],
+    AI: ['Air India', ['#C8102E', '#FFFFFF', '#C8102E', ['#B8955A']]],
+    '6E': ['IndiGo', ['#001B94', '#FFFFFF']],
+    MH: ['Malaysia Airlines', ['#00205B', '#FFFFFF', '#00205B', ['#CC0000']]],
+    PR: ['Philippine Airlines', ['#003DA5', '#FFFFFF', '#003DA5', ['#CE1126']]],
+    CX: ['Cathay Pacific', ['#006564', '#FFFFFF', '#006564']],
+    GA: ['Garuda Indonesia', ['#00576B', '#FFFFFF', '#00576B', ['#8DC63F']]],
+    VN: ['Vietnam Airlines', ['#005F6A', '#FFFFFF', '#C8A15A']],
+    QF: ['Qantas', ['#E40000', '#FFFFFF']],
+    NZ: ['Air New Zealand', ['#000000', '#FFFFFF']],
+    // Americhe
+    VS: ['Virgin Atlantic', ['#E10A0A', '#FFFFFF', '#E10A0A', ['#5A1F5F']]],
+    B6: ['JetBlue', ['#003876', '#FFFFFF', '#0033A0']],
+    WN: ['Southwest', ['#304CB2', '#FFFFFF', '#304CB2', ['#FFBF27', '#E51D23']]],
+    AS: ['Alaska Airlines', ['#01426A', '#FFFFFF']],
+    WS: ['WestJet', ['#00A3AD', '#FFFFFF', '#1F2A44']],
+    NK: ['Spirit', ['#FFE600', '#1D1D1B', '#1D1D1B']],
+    AV: ['Avianca', ['#DA291C', '#FFFFFF']],
+    LA: ['LATAM', ['#1B0088', '#FFFFFF', '#ED1650']],
+    CM: ['Copa Airlines', ['#002E6D', '#FFFFFF']],
+    AM: ['Aeroméxico', ['#0B2343', '#FFFFFF']],
+    G3: ['GOL', ['#FF5A00', '#FFFFFF']],
+    AD: ['Azul', ['#0033A0', '#FFFFFF']],
   };
 
   // Aeroporto dal codice IATA: [citta' (in italiano), nome dell'aeroporto].
@@ -153,30 +201,66 @@
     CPH: ['Copenaghen', 'Kastrup'], ARN: ['Stoccolma', 'Arlanda'], OSL: ['Oslo', 'Gardermoen'], HEL: ['Helsinki', 'Vantaa'],
     RIX: ['Riga', 'Aeroporto internazionale'], VNO: ['Vilnius', 'Aeroporto internazionale'], TLL: ['Tallinn', 'Lennart Meri'],
     KEF: ['Reykjavík', 'Keflavík'],
+    BRS: ['Bristol', 'Aeroporto di Bristol'], BHX: ['Birmingham', 'Aeroporto di Birmingham'], GLA: ['Glasgow', 'Aeroporto di Glasgow'],
+    LPL: ['Liverpool', 'John Lennon'], ORK: ['Cork', 'Aeroporto di Cork'], SNN: ['Shannon', 'Aeroporto di Shannon'],
+    BLL: ['Billund', 'Aeroporto di Billund'], GOT: ['Göteborg', 'Landvetter'], BGO: ['Bergen', 'Flesland'],
+    KTW: ['Katowice', 'Pyrzowice'], POZ: ['Poznań', 'Ławica'], WRO: ['Breslavia', 'Copernico'], BTS: ['Bratislava', 'M. R. Štefánik'],
+    TSR: ['Timișoara', 'Traian Vuia'], IAS: ['Iași', 'Aeroporto di Iași'], VAR: ['Varna', 'Aeroporto di Varna'], BOJ: ['Burgas', 'Aeroporto di Burgas'],
+    KUT: ['Kutaisi', 'David il Costruttore'], TBS: ['Tbilisi', 'Shota Rustaveli'], EVN: ['Erevan', 'Zvartnots'], GYD: ['Baku', 'Heydar Aliyev'],
+    ESB: ['Ankara', 'Esenboğa'], ADB: ['Smirne', 'Adnan Menderes'], BJV: ['Bodrum', 'Milas-Bodrum'], DLM: ['Dalaman', 'Aeroporto di Dalaman'],
+    KGS: ['Kos', 'Ippocrate'], CHQ: ['Chania', 'Daskalogiannis'], ZTH: ['Zante', 'Dionysios Solomos'], EFL: ['Cefalonia', 'Anna Pollatou'],
+    PDL: ['Ponta Delgada', 'João Paulo II'], FNC: ['Madeira', 'Cristiano Ronaldo'], SCQ: ['Santiago de Compostela', 'Rosalía de Castro'],
+    SDR: ['Santander', 'Seve Ballesteros'], GRO: ['Girona', 'Costa Brava'], REU: ['Reus', 'Aeroporto di Reus'], SPC: ['La Palma', 'Aeroporto di La Palma'],
+    HAJ: ['Hannover', 'Langenhagen'], LEJ: ['Lipsia', 'Lipsia-Halle'], DRS: ['Dresda', 'Aeroporto di Dresda'], FMM: ['Memmingen', 'Allgäu'],
+    NRN: ['Düsseldorf', 'Weeze'], DTM: ['Dortmund', 'Aeroporto di Dortmund'], BRE: ['Brema', 'Hans Koschnick'],
+    INN: ['Innsbruck', 'Kranebitten'], GRZ: ['Graz', 'Thalerhof'], LNZ: ['Linz', 'Blue Danube'], KLU: ['Klagenfurt', 'Aeroporto di Klagenfurt'],
+    VBS: ['Brescia', 'Montichiari'], QSR: ['Salerno', 'Costa d\'Amalfi'], EBA: ['Isola d\'Elba', 'Marina di Campo'],
     // Fuori Europa
     TUN: ['Tunisi', 'Cartagine'], CMN: ['Casablanca', 'Mohammed V'], RAK: ['Marrakech', 'Menara'], CAI: ['Il Cairo', 'Aeroporto internazionale'],
     SSH: ['Sharm el-Sheikh', 'Aeroporto internazionale'], HRG: ['Hurghada', 'Aeroporto internazionale'], TLV: ['Tel Aviv', 'Ben Gurion'],
     DXB: ['Dubai', 'Aeroporto internazionale'], AUH: ['Abu Dhabi', 'Zayed'], DOH: ['Doha', 'Hamad'],
     JFK: ['New York', 'John F. Kennedy'], EWR: ['New York', 'Newark Liberty'], BOS: ['Boston', 'Logan'], MIA: ['Miami', 'Aeroporto internazionale'],
     ORD: ['Chicago', 'O\'Hare'], LAX: ['Los Angeles', 'Aeroporto internazionale'], SFO: ['San Francisco', 'Aeroporto internazionale'],
-    YYZ: ['Toronto', 'Pearson'], YUL: ['Montréal', 'Pierre Elliott Trudeau'], GRU: ['San Paolo', 'Guarulhos'], EZE: ['Buenos Aires', 'Ezeiza'],
+    YYZ: ['Toronto', 'Pearson'], YYC: ['Calgary', 'Aeroporto internazionale'], YUL: ['Montréal', 'Pierre Elliott Trudeau'], GRU: ['San Paolo', 'Guarulhos'], EZE: ['Buenos Aires', 'Ezeiza'],
     BKK: ['Bangkok', 'Suvarnabhumi'], SIN: ['Singapore', 'Changi'], HND: ['Tokyo', 'Haneda'], NRT: ['Tokyo', 'Narita'],
     PEK: ['Pechino', 'Capitale'], HKG: ['Hong Kong', 'Aeroporto internazionale'], DEL: ['Delhi', 'Indira Gandhi'],
     MLE: ['Malé', 'Velana'], ZNZ: ['Zanzibar', 'Abeid Amani Karume'],
+    JNB: ['Johannesburg', 'O. R. Tambo'], CPT: ['Città del Capo', 'Aeroporto internazionale'], NBO: ['Nairobi', 'Jomo Kenyatta'],
+    ADD: ['Addis Abeba', 'Bole'], ALG: ['Algeri', 'Houari Boumediene'], DJE: ['Djerba', 'Zarzis'], MIR: ['Monastir', 'Habib Bourguiba'],
+    AMM: ['Amman', 'Queen Alia'], BEY: ['Beirut', 'Rafic Hariri'], RUH: ['Riyad', 'King Khalid'], JED: ['Gedda', 'King Abdulaziz'],
+    MCT: ['Mascate', 'Aeroporto internazionale'], BAH: ['Bahrein', 'Aeroporto internazionale'], KWI: ['Kuwait', 'Aeroporto internazionale'],
+    BOM: ['Mumbai', 'Chhatrapati Shivaji'], CMB: ['Colombo', 'Bandaranaike'], KUL: ['Kuala Lumpur', 'Aeroporto internazionale'],
+    MNL: ['Manila', 'Ninoy Aquino'], CGK: ['Giacarta', 'Soekarno-Hatta'], DPS: ['Bali', 'Ngurah Rai'], SGN: ['Ho Chi Minh', 'Tan Son Nhat'],
+    HAN: ['Hanoi', 'Noi Bai'], ICN: ['Seul', 'Incheon'], PVG: ['Shanghai', 'Pudong'], CAN: ['Canton', 'Baiyun'], KIX: ['Osaka', 'Kansai'],
+    SYD: ['Sydney', 'Kingsford Smith'], MEL: ['Melbourne', 'Tullamarine'], AKL: ['Auckland', 'Aeroporto internazionale'],
+    ATL: ['Atlanta', 'Hartsfield-Jackson'], DFW: ['Dallas', 'Fort Worth'], IAD: ['Washington', 'Dulles'], SEA: ['Seattle', 'Tacoma'],
+    LAS: ['Las Vegas', 'Harry Reid'], MCO: ['Orlando', 'Aeroporto internazionale'], YVR: ['Vancouver', 'Aeroporto internazionale'],
+    MEX: ['Città del Messico', 'Benito Juárez'], CUN: ['Cancún', 'Aeroporto internazionale'], PTY: ['Panama', 'Tocumen'],
+    BOG: ['Bogotá', 'El Dorado'], LIM: ['Lima', 'Jorge Chávez'], SCL: ['Santiago del Cile', 'Arturo Merino Benítez'],
+    GIG: ['Rio de Janeiro', 'Galeão'], HAV: ['L\'Avana', 'José Martí'], PUJ: ['Punta Cana', 'Aeroporto internazionale'],
   };
 
+  // Seconda tinta della sfumatura: piu' scura, o piu' chiara se il colore e'
+  // gia' molto scuro (cosi' la sfumatura si vede comunque).
+  function shade(hex) {
+    const n = parseInt(hex.slice(1), 16);
+    const rgb = [n >> 16, (n >> 8) & 255, n & 255];
+    const lum = (0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]) / 255;
+    const out = lum < 0.12 ? rgb.map((v) => v + (255 - v) * 0.16) : rgb.map((v) => v * (lum > 0.85 ? 0.95 : 0.8));
+    return '#' + out.map((v) => Math.round(v).toString(16).padStart(2, '0')).join('').toUpperCase();
+  }
   function airline(code) {
     const c = String(code || '').trim().toUpperCase();
     const a = AIRLINES[c];
     if (!a) return null;
-    const st = typeof a[1] === 'string' ? STYLES[a[1]] : S(a[1][0], a[1][1]);
+    const st = typeof a[1] === 'string' ? STYLES[a[1]] : S(a[1][0], a[1][1], a[1][2], shade(a[1][0]), a[1][3]);
     // color/text restano per le tessere dell'elenco
     return { code: c, name: a[0], color: st.bg, text: st.text, ...st };
   }
   const ap = (code) => AIRPORTS[String(code || '').trim().toUpperCase()] || null;
   const city = (code) => (ap(code) || [''])[0];
-  // Nome dell'aeroporto; vuoto se e' solo "Aeroporto di <citta'>".
-  const airportName = (code) => { const a = ap(code); return a && !/^Aeroporto di /.test(a[1]) ? a[1] : ''; };
+  // Nome dell'aeroporto; vuoto se e' generico ("Aeroporto di <citta'>", "Aeroporto internazionale").
+  const airportName = (code) => { const a = ap(code); return a && !/^Aeroporto (di |internazionale$)/.test(a[1]) ? a[1] : ''; };
 
   const api = { airline, city, airportName, AIRLINES, STYLES, AIRPORTS };
   if (typeof module === 'object' && module.exports) module.exports = api;

@@ -32,3 +32,17 @@ test('nome dell aeroporto', () => {
   assert.equal(airportName('MAN'), '');
   assert.equal(airportName('ZZZ'), '');
 });
+
+test('sfumatura calcolata per le compagnie senza stile dedicato', () => {
+  const et = airline('ET');
+  assert.equal(et.name, 'Ethiopian Airlines');
+  assert.notEqual(et.bg2, et.bg);
+  assert.deepEqual(et.stripe, ['#078930', '#FCDD09', '#DA121A']);
+  assert.equal(airline('JL').bg2, '#F2F2F2'); // bianco: appena piu' scuro, non grigio
+});
+
+test('nomi generici degli aeroporti non si mostrano', () => {
+  const { airportName } = require('../public/airlines');
+  assert.equal(airportName('DXB'), '');
+  assert.equal(airportName('LAS'), 'Harry Reid');
+});
