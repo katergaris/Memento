@@ -85,3 +85,14 @@ test('carta d\'imbarco: nel Cestino il giorno dopo il volo, cancellata dopo 30 g
     assert.ok((await call('')).data.some((c) => c.id === regalo.id));
   });
 });
+
+test('carta d\'imbarco: ora di partenza', async () => {
+  await withServer(async (call) => {
+    const c = (await call('', 'POST', { kind: 'volo', name: 'CTA → BGY · XZ 2825', flight_time: '14:35' })).data;
+    assert.equal(c.flight_time, '14:35');
+    assert.equal((await call(`/${c.id}`, 'PUT', { flight_time: '25:00' })).data.flight_time, '');
+    assert.equal((await call(`/${c.id}`, 'PUT', { flight_time: '07:05' })).data.flight_time, '07:05');
+    assert.equal((await call(`/${c.id}`, 'PUT', { name: 'CTA → BGY' })).data.flight_time, '07:05');
+    assert.equal((await call('', 'POST', { name: 'Negozio' })).data.flight_time, '');
+  });
+});

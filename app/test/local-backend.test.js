@@ -519,3 +519,12 @@ test('finanziamento: rate salvate e niente scadenze dopo l\'ultima rata', async 
   assert.ok(up.includes(running.data.id));
   assert.ok(!up.includes(done.data.id));
 });
+
+test('carta d\'imbarco: ora di partenza come sul server', async () => {
+  const { be } = await fresh();
+  const c = (await call(be, '/cards', 'POST', { kind: 'volo', name: 'CTA → BGY · XZ 2825', flight_time: '14:35' })).data;
+  assert.equal(c.flight_time, '14:35');
+  assert.equal((await call(be, `/cards/${c.id}`, 'PUT', { flight_time: 'mezzogiorno' })).data.flight_time, '');
+  assert.equal((await call(be, `/cards/${c.id}`, 'PUT', { flight_time: '07:05' })).data.flight_time, '07:05');
+  assert.equal((await call(be, `/cards/${c.id}`, 'PUT', { name: 'CTA → BGY' })).data.flight_time, '07:05');
+});

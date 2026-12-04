@@ -34,6 +34,10 @@ function parseAmount(raw) {
 function cleanBrand(raw) {
   return /^[a-z0-9-]{1,60}$/.test(String(raw || '')) ? raw : '';
 }
+// Ora di partenza "HH:MM" (vuota se non si sa).
+function cleanTime(raw) {
+  return /^([01]\d|2[0-3]):[0-5]\d$/.test(String(raw || '')) ? raw : '';
+}
 function cleanColor(raw) {
   return /^#[0-9a-fA-F]{6}$/.test(String(raw || '')) ? raw : '';
 }
@@ -67,14 +71,14 @@ router.get('/:id', (req, res) => {
 });
 
 router.post('/', (req, res) => {
-  const { kind = 'fedelta', name, brand = '', number = '', format = 'CODE128', color = '', holder = '', pin = '', balance = null, currency = 'EUR', expiry_date = null, notes = '', tags = [] } = req.body;
+  const { kind = 'fedelta', name, brand = '', number = '', format = 'CODE128', color = '', holder = '', pin = '', balance = null, currency = 'EUR', expiry_date = null, notes = '', tags = [], flight_time = '' } = req.body;
   if (!name) return res.status(400).json({ error: 'Il nome e\' obbligatorio' });
   const info = db.prepare(
-    'INSERT INTO cards (kind, name, brand, number, format, color, holder, pin_encrypted, balance, currency, expiry_date, notes, tags) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+    'INSERT INTO cards (kind, name, brand, number, format, color, holder, pin_encrypted, balance, currency, expiry_date, notes, tags, flight_time) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
   ).run(
     KINDS.includes(kind) ? kind : 'fedelta', name, cleanBrand(brand), String(number || '').trim(), FORMATS.includes(format) ? format : 'CODE128',
     cleanColor(color), holder, pin ? encrypt(String(pin)) : null, parseAmount(balance) ?? null, currency || 'EUR',
-    expiry_date || null, notes, JSON.stringify(tags)
+    expiry_date || null, notes, JSON.stringify(tags), cleanTime(flight_time)
   );
   res.status(201).json(serialize(get(info.lastInsertRowid)));
 });
@@ -82,12 +86,12 @@ router.post('/', (req, res) => {
 router.put('/:id', (req, res) => {
   const existing = db.prepare('SELECT * FROM cards WHERE id = ? AND deleted_at IS NULL').get(req.params.id);
   if (!existing) return res.status(404).json({ error: 'Carta non trovata' });
-  const { kind, name, brand, number, format, color, holder, pin, balance, currency, expiry_date, notes, tags } = req.body;
+  const { kind, name, brand, number, format, color, holder, pin, balance, currency, expiry_date, notes, tags, flight_time } = req.body;
   const photos = cleanPhotos(req.body.photos);
   if (photos !== undefined) db.prepare('UPDATE cards SET photos = ? WHERE id = ?').run(JSON.stringify(photos), req.params.id);
   const parsedBalance = parseAmount(balance);
   db.prepare(
-    "UPDATE cards SET kind = ?, name = ?, brand = ?, number = ?, format = ?, color = ?, holder = ?, pin_encrypted = ?, balance = ?, currency = ?, expiry_date = ?, notes = ?, tags = ?, updated_at = datetime('now') WHERE id = ?"
+    "UPDATE cards SET kind = ?, name = ?, brand = ?, number = ?, format = ?, color = ?, holder = ?, pin_encrypted = ?, balance = ?, currency = ?, expiry_date = ?, notes = ?, tags = ?, flight_time = ?, updated_at = datetime('now') WHERE id = ?"
   ).run(
     kind && KINDS.includes(kind) ? kind : existing.kind,
     name ?? existing.name,
@@ -102,6 +106,7 @@ router.put('/:id', (req, res) => {
     expiry_date !== undefined ? (expiry_date || null) : existing.expiry_date,
     notes ?? existing.notes,
     JSON.stringify(tags ?? JSON.parse(existing.tags || '[]')),
+    flight_time !== undefined ? cleanTime(flight_time) : (existing.flight_time || ''),
     req.params.id
   );
   res.json(serialize(get(req.params.id)));

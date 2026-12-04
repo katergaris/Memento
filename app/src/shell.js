@@ -92,6 +92,10 @@
         }
       }
       const res = await inner(path, opts);
+      // Prima carta d'imbarco salvata: permesso per le notifiche del volo.
+      if (res.ok && /^\/cards(\/\d+)?$/.test(path) && (method === 'POST' || method === 'PUT') && window.MementoNative) {
+        try { if (JSON.parse(opts.body || '{}').kind === 'volo') window.MementoNative.Notify.askFlights(); } catch (_) { /* corpo non JSON */ }
+      }
       const authOk = res.ok && (path === '/auth/login' || path === '/auth/setup');
       if (res.ok && (method !== 'GET' || authOk)) afterChanges(be, engine);
       if (res.ok && path === '/auth/status') {
@@ -320,6 +324,10 @@
       if (on) { await N.Notify.reschedule(be); ui.toast(tr('notify_enabled')); }
     }));
     list.appendChild(hourRow);
+    list.appendChild(toggleRow(ui, tr('notify_flights'), s.flights, async (on) => {
+      await N.Notify.enableFlights(on);
+      await N.Notify.reschedule(be);
+    }));
     return block;
   }
   async function bioBlock(ui, engine) {
@@ -442,9 +450,9 @@
   // appena l'app e' sbloccata.
   let pendingLink = null;
   function handleDeepLink(url) {
-    const m = String(url || '').match(/^memento:\/\/([a-z]+)/i);
+    const m = String(url || '').match(/^memento:\/\/([a-z]+)(?:\/([\w-]+))?/i);
     if (!m) return;
-    pendingLink = m[1].toLowerCase();
+    pendingLink = m[1].toLowerCase() + (m[2] ? `/${m[2]}` : '');
     runPendingLink();
   }
   function runPendingLink() {
@@ -456,6 +464,7 @@
     if (what === 'nota') ui.openQuickCapture();
     else if (what === 'carte') ui.render('cards');
     else if (what === 'ricevi') { ui.render('security'); setTimeout(() => ui.receive(), 400); }
+    else if (what.startsWith('carta/')) location.hash = `#/cards/${what.slice(6)}`;
   }
   function wireDeepLinks() {
     const App = plugin('App');
@@ -478,11 +487,12 @@
     document.documentElement.dataset.appMode = mode;
     wireBackButton();
     wireDeepLinks();
+    if (window.MementoNative) window.MementoNative.Notify.wireTaps();
     loadApp();
     if (window.MementoNative) window.MementoNative.Update.onStart();
   }
 
   // La scelta della lingua viene prima di tutto (stessa schermata del server).
-  window.MementoShell = { boot, idbStorage, saveFile };
+  window.MementoShell = { boot, idbStorage, saveFile, openLink: handleDeepLink };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 })();
