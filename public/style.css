@@ -1562,3 +1562,6 @@ body.selecting .tabbar, body.selecting .header-search-btn { visibility: hidden; 
 .authimport-name { display: flex; flex-direction: column; min-width: 0; }
 .authimport-name b { font-weight: 600; overflow-wrap: anywhere; }
 .authimport-name small { font-size: 12px; color: var(--text-muted); overflow-wrap: anywhere; }
+.fl-links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 2px; }
+.fl-links .btn { font-weight: 700; color: var(--fl-ink, var(--ink)); }
+.fl-links .btn svg { width: 14px; height: 14px; }

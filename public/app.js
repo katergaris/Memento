@@ -3947,6 +3947,18 @@
           const rel = relativeDayLabel(calendarDaysFromToday(day));
           tile(tr('card_flight_date'), flightDayLabel(day) + (card.flight_time ? ` · ${tr('card_flight_at', { time: card.flight_time })}` : ''), 'wide').querySelector('.fl-value').appendChild(el(`<em class="fl-rel">${esc(rel)}</em>`));
         }
+        // Stato del volo aggiornato (orari, ritardo, terminal, gate): la
+        // ricerca Google del numero del volo, nel browser del telefono.
+        if (flight.flights.length) {
+          const links = el(`<div class="fl-fact wide fl-status"><span class="fl-label">${esc(tr('card_flight_status'))}</span><span class="fl-links"></span></div>`);
+          flight.flights.forEach((f) => {
+            const a = el(`<a class="btn btn-sm" target="_blank" rel="noopener noreferrer"></a>`);
+            a.href = `https://www.google.com/search?q=${encodeURIComponent(`${f.replace(' ', '')} ${tr('card_flight_status_q')}`)}`;
+            a.innerHTML = `${esc(f)} ${phIcon('arrow-right', 14)}`;
+            links.querySelector('.fl-links').appendChild(a);
+          });
+          facts.appendChild(links);
+        }
         if (legs.length === 1) {
           if (legs[0].seat) tile(tr('card_flight_seat'), legs[0].seat, 'big');
           if (legs[0].pnr) tile(tr('card_flight_pnr'), legs[0].pnr, 'big mono');
