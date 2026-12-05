@@ -1571,3 +1571,6 @@ body.selecting .tabbar, body.selecting .header-search-btn { visibility: hidden; 
 .relay-connect .share-add { margin-bottom: 4px; }
 .relay-request .btn-ghost { color: #fff; }
 .relay-dev .vd-value small { display: block; color: var(--ink-dim); }
+.fl-links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 2px; }
+.fl-links .btn { font-weight: 700; color: var(--fl-ink, var(--ink)); }
+.fl-links .btn svg { width: 14px; height: 14px; }

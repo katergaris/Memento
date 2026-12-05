@@ -20,6 +20,7 @@ public class MainActivity extends BridgeActivity implements ModifiedMainActivity
         // Plugin dell'app (non da npm): va registrato prima di super.onCreate.
         registerPlugin(ApkUpdaterPlugin.class);
         registerPlugin(RelayDiscoveryPlugin.class);
+        registerPlugin(MementoDevicePlugin.class);
         super.onCreate(savedInstanceState);
     }
 

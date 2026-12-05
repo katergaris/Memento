@@ -34,7 +34,7 @@
     reminders: ['label', 'date', 'time', 'notes'],
     accounts: ['service', 'type', 'email', 'plan', 'location', 'payment_method', 'start_date', 'renewal_day', 'renewal_month', 'installments', 'notes', 'tags', 'billing_frequency', 'amount'],
     vault: ['site', 'username', 'password', 'url', 'notes', 'tags', 'type', 'totp_secret', 'card_cvv', 'card_expiry'],
-    cards: ['kind', 'name', 'brand', 'number', 'format', 'color', 'holder', 'pin', 'balance', 'currency', 'expiry_date', 'notes', 'tags', 'photos'],
+    cards: ['kind', 'name', 'brand', 'number', 'format', 'color', 'holder', 'pin', 'balance', 'currency', 'expiry_date', 'notes', 'tags', 'photos', 'flight_time'],
     documents: ['original_name', 'folder', 'mime', 'expiry_date', 'tags', 'display_name'],
     dossiers: ['title', 'description'],
   };
@@ -44,7 +44,7 @@
     reminders: { label: 'Scadenza ricevuta', date: null, time: null, notes: '', notified_at: null },
     accounts: { service: 'Abbonamento ricevuto', type: 'digitale', email: '', plan: '', location: '', payment_method: '', start_date: null, renewal_date: null, renewal_day: null, renewal_month: null, installments: null, notes: '', tags: [], billing_frequency: '', amount: null, vault_entry_id: null },
     vault: { site: 'Voce ricevuta', username: '', password: '', url: '', notes: '', tags: [], type: 'password', totp_secret: null, card_cvv: null, card_expiry: null },
-    cards: { kind: 'fedelta', name: 'Carta ricevuta', brand: '', number: '', format: 'CODE128', color: '', holder: '', pin: null, balance: null, currency: 'EUR', expiry_date: null, notes: '', tags: [], photos: [] },
+    cards: { kind: 'fedelta', name: 'Carta ricevuta', brand: '', number: '', format: 'CODE128', color: '', holder: '', pin: null, balance: null, currency: 'EUR', expiry_date: null, notes: '', tags: [], photos: [], flight_time: '' },
     documents: { original_name: 'file', folder: '', mime: '', size: 0, expiry_date: null, tags: [], display_name: null },
     dossiers: { title: 'Cartella ricevuta', description: '' },
   };
@@ -796,6 +796,7 @@
       const amount = (raw) => { if (raw === undefined) return undefined; if (raw === null || raw === '') return null; const n = Number(String(raw).replace(',', '.')); return Number.isFinite(n) ? Math.round(n * 100) / 100 : null; };
       const color = (raw) => (/^#[0-9a-fA-F]{6}$/.test(String(raw || '')) ? raw : '');
       const brand = (raw) => (/^[a-z0-9-]{1,60}$/.test(String(raw || '')) ? raw : '');
+      const ftime = (raw) => (/^([01]\d|2[0-3]):[0-5]\d$/.test(String(raw || '')) ? raw : '');
       const ser = (r, withPhotos = false) => {
         const { pin, photos, ...rest } = r;
         const out = { ...rest, hasPin: !!pin, photoCount: (photos || []).length };
@@ -811,7 +812,7 @@
           kind: KINDS.includes(body.kind) ? body.kind : 'fedelta', name: body.name, brand: brand(body.brand), number: String(body.number || '').trim(),
           format: FORMATS.includes(body.format) ? body.format : 'CODE128', color: color(body.color), holder: body.holder || '',
           pin: body.pin ? String(body.pin) : null, balance: amount(body.balance) ?? null, currency: body.currency || 'EUR',
-          expiry_date: body.expiry_date || null, notes: body.notes || '', tags: body.tags || [],
+          expiry_date: body.expiry_date || null, notes: body.notes || '', tags: body.tags || [], flight_time: ftime(body.flight_time),
         }))));
       }
       if (id && sub === 'restore') return h.restore('cards');
@@ -835,6 +836,7 @@
         if (body.pin === '-') f.pin = null; else if (body.pin) f.pin = String(body.pin);
         const b = amount(body.balance); if (b !== undefined) f.balance = b;
         if (body.expiry_date !== undefined) f.expiry_date = body.expiry_date || null;
+        if (body.flight_time !== undefined) f.flight_time = ftime(body.flight_time);
         return ser(this.touch(r, f));
       });
       if (id && method === 'DELETE') return h.softDelete('cards');

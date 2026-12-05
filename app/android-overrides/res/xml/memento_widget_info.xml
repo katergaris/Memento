@@ -2,6 +2,6 @@
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:minWidth="250dp" android:minHeight="60dp"
     android:targetCellWidth="4" android:targetCellHeight="1"
-    android:resizeMode="horizontal" android:updatePeriodMillis="0"
+    android:resizeMode="horizontal" android:updatePeriodMillis="1800000"
     android:initialLayout="@layout/memento_widget"
     android:widgetCategory="home_screen" android:description="@string/widget_name" />

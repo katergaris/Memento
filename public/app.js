@@ -1311,6 +1311,7 @@
     if (view !== currentView) clearSelection();
     if (!views[view] || isHidden(view)) view = 'today';
     if (window.__restoreBrightness) { window.__restoreBrightness(); window.__restoreBrightness = null; }
+    if (window.__restoreOrientation) { window.__restoreOrientation(); window.__restoreOrientation = null; }
     // Indirizzo della sezione: un passo nuovo nella cronologia, tranne quando
     // ci si arriva proprio dalla cronologia (indietro/avanti) o all'avvio.
     // Una cartella aperta ha il suo indirizzo (#/dossiers/12): "indietro"
@@ -3628,6 +3629,7 @@
         </div>
         <div data-flight>
           <div class="form-row"><label>${esc(tr('card_flight_date'))}</label><input type="date" name="flight_date" /></div>
+          <div class="form-row"><label>${esc(tr('card_flight_time'))}</label><input type="time" name="flight_time" /></div>
           <div class="form-row"><label>${esc(tr('card_flight_passenger'))}</label><input type="text" name="holder" autocomplete="off" /></div>
         </div>
         <div class="form-row"><label>${esc(tr('card_field_color'))}</label><div class="swatches">${CARD_COLORS.map((c) => `<button type="button" class="swatch" data-color="${c}" style="background:${c}" aria-label="${c}"></button>`).join('')}</div></div>
@@ -3718,6 +3720,7 @@
       form.notes.value = existing.notes || '';
       form.holder.value = existing.holder || '';
       if (existing.kind === 'volo' && existing.expiry_date) form.flight_date.value = existing.expiry_date.slice(0, 10);
+      if (existing.kind === 'volo') form.flight_time.value = existing.flight_time || '';
     }
     syncKind(); syncColor(); syncBrand();
     form.collect = () => {
@@ -3730,6 +3733,7 @@
       if (kind === 'volo') {
         body.expiry_date = form.flight_date.value || null;
         body.holder = form.holder.value.trim();
+        body.flight_time = form.flight_time.value || '';
       }
       return body;
     };
@@ -3834,6 +3838,11 @@
       top.style.background = cardColor(card);
       if (flight) {
         // Carta d'imbarco: colori della compagnia, logo, tratta grande.
+        // Carta d'imbarco: lo schermo non ruota finche' resta aperta.
+        if (window.MementoNative) {
+          window.MementoNative.Device.lockPortrait();
+          window.__restoreOrientation = () => window.MementoNative.Device.unlock();
+        }
         const stripe = airlineVars(page, flight, cardColor(card));
         page.classList.add('fl-page');
         top.style.background = '';
@@ -3853,7 +3862,7 @@
         }
         const leg = flight.legs[0];
         const day = (leg && leg.date) || (card.expiry_date && card.expiry_date.slice(0, 10));
-        const bits = [flight.flights.join(' · '), day ? flightDayLabel(day, { weekday: 'short', day: 'numeric', month: 'short' }) : '', flight.legs.length === 1 && leg.seat ? `${tr('card_flight_seat')} ${leg.seat}` : ''].filter(Boolean);
+        const bits = [flight.flights.join(' · '), day ? flightDayLabel(day, { weekday: 'short', day: 'numeric', month: 'short' }) + (card.flight_time ? ` · ${card.flight_time}` : '') : '', flight.legs.length === 1 && leg.seat ? `${tr('card_flight_seat')} ${leg.seat}` : ''].filter(Boolean);
         if (bits.length) {
           const meta = el('<div class="fl-meta"></div>');
           bits.forEach((b, i) => meta.appendChild(el(`<span${i === bits.length - 1 && flight.legs.length === 1 && leg.seat ? ' class="hl"' : ''}>${esc(b)}</span>`)));
@@ -3942,7 +3951,19 @@
         const day = (legs[0] && legs[0].date) || (card.expiry_date && card.expiry_date.slice(0, 10));
         if (day) {
           const rel = relativeDayLabel(calendarDaysFromToday(day));
-          tile(tr('card_flight_date'), flightDayLabel(day), 'wide').querySelector('.fl-value').appendChild(el(`<em class="fl-rel">${esc(rel)}</em>`));
+          tile(tr('card_flight_date'), flightDayLabel(day) + (card.flight_time ? ` · ${tr('card_flight_at', { time: card.flight_time })}` : ''), 'wide').querySelector('.fl-value').appendChild(el(`<em class="fl-rel">${esc(rel)}</em>`));
+        }
+        // Stato del volo aggiornato (orari, ritardo, terminal, gate): la
+        // ricerca Google del numero del volo, nel browser del telefono.
+        if (flight.flights.length) {
+          const links = el(`<div class="fl-fact wide fl-status"><span class="fl-label">${esc(tr('card_flight_status'))}</span><span class="fl-links"></span></div>`);
+          flight.flights.forEach((f) => {
+            const a = el(`<a class="btn btn-sm" target="_blank" rel="noopener noreferrer"></a>`);
+            a.href = `https://www.google.com/search?q=${encodeURIComponent(`${f.replace(' ', '')} ${tr('card_flight_status_q')}`)}`;
+            a.innerHTML = `${esc(f)} ${phIcon('arrow-right', 14)}`;
+            links.querySelector('.fl-links').appendChild(a);
+          });
+          facts.appendChild(links);
         }
         if (legs.length === 1) {
           if (legs[0].seat) tile(tr('card_flight_seat'), legs[0].seat, 'big');

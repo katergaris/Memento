@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Widget senza dati (niente contenuti dell'archivio cifrato sulla schermata
-     Home): tre tasti che aprono l'app nel punto giusto. -->
+<!-- Tre tasti che aprono l'app nel punto giusto. Il giorno prima e il giorno
+     di un volo "Carte" lascia il posto al volo (tratta e orario, niente altro
+     dell'archivio): il tocco apre la carta d'imbarco. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent" android:layout_height="match_parent"
     android:orientation="horizontal" android:padding="8dp" android:gravity="center"
@@ -13,6 +14,15 @@
         android:layout_weight="1" android:layout_margin="4dp" android:gravity="center"
         android:background="@drawable/memento_widget_btn" android:text="@string/shortcut_cards"
         android:textColor="#FFFFFF" android:textStyle="bold" android:textSize="13sp" />
+    <LinearLayout android:id="@+id/w_flight" android:layout_width="0dp" android:layout_height="match_parent"
+        android:layout_weight="2" android:layout_margin="4dp" android:orientation="vertical" android:gravity="center"
+        android:paddingStart="10dp" android:paddingEnd="10dp" android:visibility="gone"
+        android:background="@drawable/memento_widget_flight">
+        <TextView android:id="@+id/w_flight_title" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:textColor="#141B33" android:textStyle="bold" android:textSize="14sp" android:maxLines="1" android:ellipsize="end" />
+        <TextView android:id="@+id/w_flight_sub" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:textColor="#141B33" android:alpha="0.85" android:textSize="12sp" android:maxLines="1" android:ellipsize="end" />
+    </LinearLayout>
     <TextView android:id="@+id/w_receive" android:layout_width="0dp" android:layout_height="match_parent"
         android:layout_weight="1" android:layout_margin="4dp" android:gravity="center"
         android:background="@drawable/memento_widget_btn" android:text="@string/shortcut_receive"
