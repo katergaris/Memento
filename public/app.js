@@ -3686,8 +3686,22 @@
       form.name.value = bp.title;
       if (bp.lastDate) form.flight_date.value = bp.lastDate;
       form.holder.value = bp.passenger;
+      liveFill(bp);
       return true;
     };
+    // App Android: ora di partenza dalla pagina di FlightView, appena letto
+    // il biglietto (solo se il campo e' vuoto).
+    async function liveFill(bp) {
+      const live = window.MementoNative && window.MementoNative.FlightLive;
+      const leg = bp && bp.legs[0];
+      if (!live || !live.available() || !leg || !leg.date || form.flight_time.value) return;
+      const row = form.flight_time.closest('.form-row');
+      row.classList.add('loading');
+      let info = null;
+      try { info = await live.lookup({ carrier: leg.carrier, flight: leg.flight, date: leg.date, from: leg.from }); } catch (_) { info = null; }
+      row.classList.remove('loading');
+      if (info && info.dep && info.dep.scheduled && !form.flight_time.value) form.flight_time.value = info.dep.scheduled;
+    }
     const syncColor = () => form.querySelectorAll('.swatch').forEach((b) => b.classList.toggle('on', b.dataset.color === color));
     form.querySelectorAll('[data-kind]').forEach((b) => b.addEventListener('click', () => { kind = b.dataset.kind; syncKind(); }));
     form.querySelectorAll('.swatch').forEach((b) => b.addEventListener('click', () => { color = b.dataset.color; syncColor(); }));
@@ -3756,6 +3770,15 @@
           : await api('/cards', { method: 'POST', body: JSON.stringify(body) });
         closeModal(); toast(tr('toast_card_saved'));
         render('cards', { highlight: saved.id, replace: !!existing });
+        // Carta d'imbarco nuova (app Android): stato del volo letto subito,
+        // e ora di partenza presa da li' se non c'e'.
+        const live = window.MementoNative && window.MementoNative.FlightLive;
+        if (!existing && saved.kind === 'volo' && live && live.available()) {
+          live.refresh(saved).then(async (info) => {
+            if (info && info.dep && info.dep.scheduled && !saved.flight_time) await api(`/cards/${saved.id}`, { method: 'PUT', body: JSON.stringify({ flight_time: info.dep.scheduled }) });
+            if (window.MementoBackend) window.MementoNative.Notify.reschedule(window.MementoBackend).catch(() => {});
+          }).catch(() => {});
+        }
       });
       form.querySelector('[data-cancel]').addEventListener('click', closeModal);
       openModal(existing ? tr('modal_edit_card') : tr('modal_new_card'), form);
@@ -3899,7 +3922,9 @@
         eye.innerHTML = phIcon(shown ? 'eye-slash' : 'eye', 22);
         eye.setAttribute('aria-label', tr(shown ? 'title_hide' : 'title_show'));
       };
-      if (!grouped) eye.remove();
+      // Carta d'imbarco: il testo del codice e' illeggibile, niente occhio
+      // (resta visibile solo se il codice non si riesce a disegnare).
+      if (!grouped || (card.kind === 'volo' && drawn)) eye.remove();
       eye.addEventListener('click', () => { shown = !shown; paintNum(); haptic(); });
       paintNum();
       // Luminosita' al massimo mentre la carta e' aperta: lo scanner della
@@ -3953,17 +3978,75 @@
           const rel = relativeDayLabel(calendarDaysFromToday(day));
           tile(tr('card_flight_date'), flightDayLabel(day) + (card.flight_time ? ` · ${tr('card_flight_at', { time: card.flight_time })}` : ''), 'wide').querySelector('.fl-value').appendChild(el(`<em class="fl-rel">${esc(rel)}</em>`));
         }
-        // Stato del volo aggiornato (orari, ritardo, terminal, gate): la
-        // ricerca Google del numero del volo, nel browser del telefono.
+        // Stato del volo: ultimo dato letto da FlightView (stato, ritardo,
+        // terminal, gate, arrivo), tasto per aggiornarlo (solo app Android) e
+        // tasto che apre la ricerca Google del volo nel browser.
         if (flight.flights.length) {
-          const links = el(`<div class="fl-fact wide fl-status"><span class="fl-label">${esc(tr('card_flight_status'))}</span><span class="fl-links"></span></div>`);
-          flight.flights.forEach((f) => {
-            const a = el(`<a class="btn btn-sm" target="_blank" rel="noopener noreferrer"></a>`);
-            a.href = `https://www.google.com/search?q=${encodeURIComponent(`${f.replace(' ', '')} ${tr('card_flight_status_q')}`)}`;
-            a.innerHTML = `${esc(f)} ${phIcon('arrow-right', 14)}`;
-            links.querySelector('.fl-links').appendChild(a);
+          const N = window.MementoNative;
+          const FV = window.MementoFlightView;
+          const live = N && N.FlightLive;
+          const box = el(`<div class="fl-fact wide fl-status"><div class="fl-status-head"><span class="fl-label">${esc(tr('card_flight_status'))}</span></div><div class="fl-live"></div><span class="fl-links"></span></div>`);
+          const liveEl = box.querySelector('.fl-live');
+          const STATUS_KEYS = { scheduled: 'flight_st_scheduled', delayed: 'flight_st_delayed', departed: 'flight_st_departed', landed: 'flight_st_landed', cancelled: 'flight_st_cancelled', diverted: 'flight_st_diverted' };
+          const paintLive = (entry) => {
+            liveEl.innerHTML = '';
+            if (!entry || !entry.info || !entry.info.dep) return;
+            const { info } = entry;
+            const late = FV ? FV.delayMinutes(info) : 0;
+            const head = el('<div class="fl-live-head"><span class="fl-badge"></span></div>');
+            const badge = head.querySelector('.fl-badge');
+            badge.textContent = STATUS_KEYS[info.status] ? tr(STATUS_KEYS[info.status]) : info.statusText;
+            badge.dataset.status = late > 0 && info.status === 'scheduled' ? 'delayed' : info.status;
+            if (late > 0) head.appendChild(el(`<span class="fl-late">+${late} min</span>`));
+            liveEl.appendChild(head);
+            const row = (label, parts) => {
+              const r = el('<div class="fl-live-row"><span class="fl-live-label"></span><span class="fl-live-val"></span></div>');
+              r.querySelector('.fl-live-label').textContent = label;
+              const v = r.querySelector('.fl-live-val');
+              parts.filter(Boolean).forEach((x, k) => { if (k) v.appendChild(document.createTextNode(' · ')); v.appendChild(typeof x === 'string' ? document.createTextNode(x) : x); });
+              liveEl.appendChild(r);
+            };
+            const timeOf = (sd) => {
+              const now = sd.actual || sd.estimated;
+              if (now && sd.scheduled && now !== sd.scheduled) { const w = el('<span><s></s> <b></b></span>'); w.querySelector('s').textContent = sd.scheduled; w.querySelector('b').textContent = now; return w; }
+              const b = el('<b></b>'); b.textContent = now || sd.scheduled; return b;
+            };
+            const where = (sd) => [sd.terminal ? `${tr('flight_terminal')} ${sd.terminal}` : '', sd.gate ? `${tr('flight_gate')} ${sd.gate}` : ''];
+            row(tr('flight_departure'), [timeOf(info.dep), ...where(info.dep)]);
+            if (info.arr && (info.arr.scheduled || info.arr.estimated)) row(tr('flight_arrival'), [timeOf(info.arr), ...where(info.arr), info.arr.baggage ? `${tr('flight_baggage')} ${info.arr.baggage}` : '']);
+            const at = new Date(entry.at);
+            liveEl.appendChild(el(`<small class="fl-live-at">${esc(tr('flight_updated_at', { time: `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}` }))}</small>`));
+          };
+          if (live && live.available()) {
+            const btn = el(`<button type="button" class="fl-refresh" aria-label="${esc(tr('flight_refresh'))}" title="${esc(tr('flight_refresh'))}"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg></button>`);
+            btn.addEventListener('click', async () => {
+              if (btn.classList.contains('busy')) return;
+              btn.classList.add('busy'); haptic();
+              let info = null;
+              try { info = await live.refresh(card); } catch (_) { info = null; }
+              btn.classList.remove('busy');
+              if (!info) { toast(tr('flight_live_failed')); return; }
+              if (info.notFound) { toast(tr('flight_live_notfound')); return; }
+              paintLive(live.cached(card.id));
+              // Ora di partenza mancante: si prende quella prevista.
+              if (!card.flight_time && info.dep.scheduled) {
+                try { await api(`/cards/${card.id}`, { method: 'PUT', body: JSON.stringify({ flight_time: info.dep.scheduled }) }); card.flight_time = info.dep.scheduled; } catch (_) { /* resta senza */ }
+              }
+              if (window.MementoBackend) N.Notify.reschedule(window.MementoBackend).catch(() => {});
+            });
+            box.querySelector('.fl-status-head').appendChild(btn);
+            paintLive(live.cached(card.id));
+          }
+          const links = box.querySelector('.fl-links');
+          const many = legs.length > 1;
+          (legs.length ? legs : [null]).forEach((l) => {
+            const code = l ? `${l.carrier} ${l.flight}` : flight.flights[0];
+            const g = el(`<a class="btn btn-sm" target="_blank" rel="noopener noreferrer"></a>`);
+            g.href = `https://www.google.com/search?q=${encodeURIComponent(`${code.replace(' ', '')} ${tr('card_flight_status_q')}`)}`;
+            g.innerHTML = `${esc(many ? `${code} · Google` : 'Google')} ${phIcon('arrow-right', 14)}`;
+            links.appendChild(g);
           });
-          facts.appendChild(links);
+          facts.appendChild(box);
         }
         if (legs.length === 1) {
           if (legs[0].seat) tile(tr('card_flight_seat'), legs[0].seat, 'big');

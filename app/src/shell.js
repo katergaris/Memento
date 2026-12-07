@@ -333,6 +333,9 @@
       await N.Notify.enableFlights(on);
       await N.Notify.reschedule(be);
     }));
+    list.appendChild(toggleRow(ui, tr('flight_live_setting'), s.live !== false, async (on) => {
+      localStorage.setItem('memento-notify', JSON.stringify({ ...N.Notify.settings(), live: on }));
+    }));
     return block;
   }
   async function bioBlock(ui, engine) {
@@ -450,6 +453,8 @@
     let hiddenAt = 0;
     App.addListener('appStateChange', ({ isActive }) => {
       const be = window.MementoBackend;
+      // Tornando nell'app: widget e notifiche dei voli aggiornati.
+      if (isActive && be && window.MementoNative && (be.mode !== 'local' || be.engine.unlocked)) window.MementoNative.Notify.reschedule(be).catch(() => {});
       if (!be || be.mode !== 'local') return;
       if (!isActive) { hiddenAt = Date.now(); return; }
       if (window.MementoNative && be.engine.unlocked) { window.MementoNative.Sync.auto(be.engine); window.MementoNative.ServerSync.auto(be.engine); window.MementoNative.Relay.auto(be.engine); }

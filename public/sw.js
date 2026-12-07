@@ -3,7 +3,7 @@
 // l'app all'istante e renderla installabile, non per usare i dati offline
 // (idee, vault, ecc. servono comunque il server). Bump della versione per
 // invalidare la cache quando cambiano gli asset precaricati qui sotto.
-const CACHE_VERSION = 'v12';
+const CACHE_VERSION = 'v13';
 const CACHE_NAME = `memento-shell-${CACHE_VERSION}`;
 const SHELL_ASSETS = [
   '/',
@@ -12,6 +12,7 @@ const SHELL_ASSETS = [
   '/bcbp.js',
   '/otpmigration.js',
   '/airlines.js',
+  '/flightview.js',
   '/app.js',
   '/style.css',
   '/manifest.webmanifest',

@@ -34,7 +34,8 @@ public class MementoWidget extends AppWidgetProvider {
     private static void draw(Context context, AppWidgetManager manager, int[] ids) {
         SharedPreferences p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         String flightId = p.getString("flight_id", "");
-        boolean flight = !flightId.isEmpty() && p.getLong("flight_until", 0L) > System.currentTimeMillis();
+        long now = System.currentTimeMillis();
+        boolean flight = !flightId.isEmpty() && p.getLong("flight_from", 0L) <= now && p.getLong("flight_until", 0L) > now;
         for (int id : ids) {
             RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.memento_widget);
             views.setOnClickPendingIntent(R.id.w_note, open(context, "nota", 1));
