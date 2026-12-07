@@ -3,5 +3,26 @@
     <string name="shortcut_note">Nuova nota</string>
     <string name="shortcut_cards">Carte</string>
     <string name="shortcut_receive">Ricevi con QR</string>
-    <string name="widget_name">Memento</string>
+    <string name="widget_name">Memento · Oggi</string>
+    <string name="widget_notes_name">Memento · Note</string>
+    <string name="widget_agenda_name">Memento · Impegni</string>
+    <string name="widget_today_desc">Oggi, impegni e carta d\'imbarco</string>
+    <string name="widget_notes_desc">Le tue note, con Nuova nota e Nuova lista</string>
+    <string name="widget_agenda_desc">Scadenze e impegni dei prossimi giorni</string>
+    <string name="widget_notes_title">Note</string>
+    <string name="widget_agenda_title">Impegni</string>
+    <string name="widget_notes_empty">Nessuna nota</string>
+    <string name="widget_agenda_empty">Niente in programma</string>
+    <string name="widget_hidden">Apri Memento</string>
+    <string name="widget_new_list">Nuova lista</string>
+    <string name="widget_new_task">Nuova scadenza</string>
+    <string name="widget_today">Oggi</string>
+    <string name="widget_tomorrow">Domani</string>
+    <string name="widget_btn_note">Nota</string>
+    <string name="widget_btn_task">Scadenza</string>
+    <string name="widget_btn_receive">Ricevi</string>
+    <string name="widget_btn_pass">Carta</string>
+    <string name="widget_btn_status">Stato</string>
+    <string name="widget_btn_maps">Aeroporto</string>
+    <string name="widget_boarding_pass">Carta d\'imbarco</string>
 </resources>

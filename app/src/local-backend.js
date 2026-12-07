@@ -21,15 +21,25 @@
   const TABLES = ['ideas', 'projects', 'reminders', 'accounts', 'vault', 'documents', 'dossiers', 'links', 'cards'];
   const TYPE_TABLE = { idea: 'ideas', project: 'projects', vault: 'vault', account: 'accounts', document: 'documents', reminder: 'reminders', dossier: 'dossiers', card: 'cards' };
   const LABEL = {
-    idea: (r) => r.title, project: (r) => r.title, vault: (r) => r.site, account: (r) => r.service,
+    idea: (r) => noteLabel(r), project: (r) => r.title, vault: (r) => r.site, account: (r) => r.service,
     document: (r) => r.display_name || r.original_name, dossier: (r) => r.title, reminder: (r) => r.label, card: (r) => r.name,
   };
   const PREVIEWABLE_MIME = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'application/pdf']);
 
+  // Note in stile Keep: tinte ammesse e nome da mostrare quando manca il titolo.
+  const NOTE_COLORS = new Set(['', 'coral', 'orange', 'yellow', 'green', 'sky', 'blue', 'purple', 'pink', 'sand', 'grey']);
+  function noteLabel(r) {
+    const title = String(r.title || '').trim();
+    if (title) return title;
+    const line = String(r.body || '').trim().split('\n')[0];
+    if (line) return line.length > 60 ? line.slice(0, 60) + '…' : line;
+    return ((r.checklist || [])[0] || {}).text || 'Nota';
+  }
+
   // Campi che passano da un telefono all'altro (niente id, date interne,
   // condivisioni, collegamenti al Vault o nomi dei file cifrati).
   const TRANSFER_FIELDS = {
-    ideas: ['title', 'body', 'tags', 'checklist'],
+    ideas: ['title', 'body', 'tags', 'checklist', 'color'],
     projects: ['title', 'description', 'status', 'checklist', 'tags', 'deadline', 'contacts', 'budget'],
     reminders: ['label', 'date', 'time', 'notes'],
     accounts: ['service', 'type', 'email', 'plan', 'location', 'payment_method', 'start_date', 'renewal_day', 'renewal_month', 'installments', 'notes', 'tags', 'billing_frequency', 'amount'],
@@ -39,7 +49,7 @@
     dossiers: ['title', 'description'],
   };
   const TRANSFER_DEFAULTS = {
-    ideas: { title: 'Nota ricevuta', body: '', tags: [], checklist: [] },
+    ideas: { title: '', body: '', tags: [], checklist: [], color: '', pinned: false, archived: false },
     projects: { title: 'Progetto ricevuto', description: '', status: 'da_fare', checklist: [], tags: [], deadline: null, contacts: [], budget: [] },
     reminders: { label: 'Scadenza ricevuta', date: null, time: null, notes: '', notified_at: null },
     accounts: { service: 'Abbonamento ricevuto', type: 'digitale', email: '', plan: '', location: '', payment_method: '', start_date: null, renewal_date: null, renewal_day: null, renewal_month: null, installments: null, notes: '', tags: [], billing_frequency: '', amount: null, vault_entry_id: null },
@@ -556,17 +566,24 @@
 
       switch (res) {
         case 'ideas': {
-          const ser = (r) => ({ ...r });
+          const ser = (r) => ({ ...r, color: r.color || '', pinned: !!r.pinned, archived: !!r.archived });
           if (!id && method === 'GET') return this.sorted('ideas').map(ser);
           if (!id && method === 'POST') {
-            if (!body.title) fail(400, 'Il titolo e\' obbligatorio');
-            return mutate(() => created(ser(this.insert('ideas', { title: body.title, body: body.body || '', tags: body.tags || [], checklist: body.checklist || [] }))));
+            const list = body.checklist || [];
+            if (!String(body.title || '').trim() && !String(body.body || '').trim() && !list.length) fail(400, 'La nota e\' vuota');
+            return mutate(() => created(ser(this.insert('ideas', {
+              title: body.title || '', body: body.body || '', tags: body.tags || [], checklist: list,
+              color: NOTE_COLORS.has(body.color || '') ? body.color || '' : '', pinned: !!body.pinned, archived: !!body.archived,
+            }))));
           }
           if (id && sub === 'restore') return restore('ideas');
           if (id && method === 'PUT') return mutate(() => {
             const r = this.find('ideas', id) || fail(404, 'Idea non trovata');
             const f = {};
             ['title', 'body', 'tags', 'checklist'].forEach((k) => { if (body[k] !== undefined && body[k] !== null) f[k] = body[k]; });
+            if (body.color != null) f.color = NOTE_COLORS.has(body.color) ? body.color : '';
+            if (body.pinned != null) f.pinned = !!body.pinned;
+            if (body.archived != null) f.archived = !!body.archived;
             return ser(this.touch(r, f));
           });
           if (id && method === 'DELETE') return softDelete('ideas');
@@ -681,7 +698,7 @@
           if (!q) return [];
           const has = (...vals) => vals.some((v) => (Array.isArray(v) ? v.join(' ') : String(v || '')).toLowerCase().includes(q));
           const out = [];
-          this.live('ideas').filter((r) => has(r.title, r.body, r.tags)).forEach((r) => out.push({ type: 'idea', id: r.id, label: r.title }));
+          this.live('ideas').filter((r) => has(r.title, r.body, r.tags, (r.checklist || []).map((c) => c.text))).forEach((r) => out.push({ type: 'idea', id: r.id, label: noteLabel(r) }));
           this.live('projects').filter((r) => has(r.title, r.description, r.tags)).forEach((r) => out.push({ type: 'project', id: r.id, label: r.title }));
           this.live('vault').filter((r) => has(r.site, r.username, r.notes, r.tags)).forEach((r) => out.push({ type: 'vault', id: r.id, label: r.site }));
           this.live('accounts').filter((r) => has(r.service, r.email, r.notes, r.tags)).forEach((r) => out.push({ type: 'account', id: r.id, label: r.service }));

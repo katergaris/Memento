@@ -3,11 +3,12 @@ const path = require('path');
 const fs = require('fs');
 const db = require('../db');
 const router = express.Router();
+const noteLabel = require('../note-label');
 
 const UPLOAD_DIR = path.join(__dirname, '..', '..', 'uploads');
 
 const RESOURCES = {
-  idea: { table: 'ideas', label: (r) => r.title },
+  idea: { table: 'ideas', label: noteLabel },
   project: { table: 'projects', label: (r) => r.title },
   vault: { table: 'vault_entries', label: (r) => r.site },
   account: { table: 'accounts', label: (r) => r.service },

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Riquadro bianco del codice della carta d'imbarco: bianco anche col tema
+     scuro, altrimenti i lettori ai varchi non lo leggono. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="#FFFFFF" />
+    <corners android:radius="14dp" />
+</shape>

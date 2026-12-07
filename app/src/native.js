@@ -20,7 +20,9 @@
   const Notify = {
     available: () => !!plugin('LocalNotifications'),
     // on = scadenze (da accendere), flights = voli (accesi finche' non si spengono)
-    settings: () => pref(NOTIFY_KEY, { on: false, hour: 9, flights: true, live: true }),
+    // widgets = note e impegni copiati per i widget (acceso finche' non si spegne)
+    settings: () => pref(NOTIFY_KEY, { on: false, hour: 9, flights: true, live: true, widgets: true }),
+    setWidgets(on) { setPref(NOTIFY_KEY, { ...Notify.settings(), widgets: !!on }); },
     async enable(on) {
       const LN = plugin('LocalNotifications');
       if (on && LN) {
@@ -109,7 +111,8 @@
       const s = Notify.settings();
       let cards = [];
       try { cards = (await json(be, '/cards')).filter((c) => c.kind === 'volo'); } catch (_) { cards = null; }
-      if (cards) Device.updateWidget(cards);
+      if (cards) Device.updateWidget(cards).catch(() => {});
+      Device.updateWidgetData(be).catch(() => {});
       if (!LN) return;
       // Notifiche fisse di voli gia' passati (o di carte cancellate): via.
       const shownIds = new Set();
@@ -231,16 +234,83 @@
         if (best && best.sortKey <= sortKey) return;
         const route = leg ? `${leg.from} → ${bp.legs[bp.legs.length - 1].to}` : c.name;
         const label = day.toLocaleDateString(lang, { weekday: 'short', day: 'numeric', month: 'short' }).replace('.', '');
-        best = { sortKey, id: String(c.id), title: `✈ ${route}`, sub: [label, c.flight_time, leg ? `${leg.carrier} ${leg.flight}` : ''].filter(Boolean).join(' · '),
+        const A = window.MementoAirlines;
+        const flightNo = leg ? `${leg.carrier}${leg.flight}` : ((String(c.name || '').match(/\b([A-Z0-9]{2})\s?(\d{1,4})\b/) || []).slice(1).join(''));
+        const fromCode = leg ? leg.from : ((String(c.name || '').match(/\b([A-Z]{3})\s*(?:→|->|-)/) || [])[1] || '');
+        const place = fromCode ? [A && A.airportName(fromCode), A && A.city(fromCode), fromCode, 'airport'].filter(Boolean).join(' ') : '';
+        best = { sortKey, card: c, id: String(c.id), title: `✈ ${route}`, sub: [label, c.flight_time, leg ? `${leg.carrier} ${leg.flight}` : ''].filter(Boolean).join(' · '),
+          seat: bp && bp.legs.length === 1 && leg.seat ? `${tr('card_flight_seat')} ${leg.seat}` : '',
+          status: flightNo ? `https://www.google.com/search?q=${encodeURIComponent(flightNo)}` : '',
+          maps: place ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(place)}` : '',
           from: new Date(y, m - 1, d - 1).getTime(), until: new Date(y, m - 1, d + 1).getTime() };
       });
       return best;
     },
-    updateWidget(cards) {
+    // Volo sul widget Oggi, con l'immagine del codice gia' pronta: si rifa'
+    // solo se cambia la carta (disegnarla costa qualche decimo di secondo).
+    async updateWidget(cards) {
       const D = plugin('MementoDevice');
       if (!D) return;
       const f = Device.nextFlight(cards);
-      (f ? D.setWidgetFlight({ id: f.id, title: f.title, sub: f.sub, from: f.from, until: f.until }) : D.clearWidgetFlight()).catch(() => {});
+      if (!f) { D.clearWidgetFlight().catch(() => {}); Device.codeKey = ''; return; }
+      const key = `${f.id}|${f.card.number}|${f.card.format}`;
+      const send = { id: f.id, title: f.title, sub: f.sub, seat: f.seat, status: f.status, maps: f.maps, from: f.from, until: f.until };
+      if (key !== Device.codeKey) {
+        const ui = window.MementoUI;
+        let code = '';
+        try { if (ui && ui.cardCodePng) code = await ui.cardCodePng(f.card); } catch (_) { code = ''; }
+        send.code = code;
+        if (code) Device.codeKey = key;
+      } else {
+        delete send.code; // il codice gia' salvato resta
+      }
+      D.setWidgetFlight(send).catch(() => {});
+    },
+    codeKey: '',
+    // Copia ridotta di note e impegni per i widget Note, Impegni e Oggi.
+    // Con l'interruttore "Note e impegni nei widget" spento: nessun contenuto.
+    widgetNoteText(n) {
+      const body = String(n.body || '').trim();
+      const list = n.checklist || [];
+      if (!list.length) return body.slice(0, 400);
+      const open = list.filter((c) => !c.done);
+      const lines = open.slice(0, 6).map((c) => `☐ ${c.text}`);
+      if (open.length > 6) lines.push(tr('note_more_items', { n: open.length - 6 }));
+      const done = list.length - open.length;
+      if (done) lines.push(done === 1 ? tr('note_done_one') : tr('note_done_count', { n: done }));
+      return [body.slice(0, 200), ...lines].filter(Boolean).join('\n');
+    },
+    async updateWidgetData(be) {
+      const D = plugin('MementoDevice');
+      if (!D || !D.setWidgetData) return;
+      const show = Notify.settings().widgets !== false;
+      const out = { v: 1, show, notes: [], agenda: [] };
+      if (show) {
+        let ideas, upcoming, reminders;
+        try {
+          [ideas, upcoming, reminders] = await Promise.all([json(be, '/ideas'), json(be, '/search/reminders/upcoming?days=30'), json(be, '/reminders')]);
+        } catch (_) { return; } // bloccata o senza rete: resta la copia di prima
+        out.notes = ideas.filter((n) => !n.archived)
+          .sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned) || String(b.created_at || '').localeCompare(String(a.created_at || '')))
+          .slice(0, 25)
+          .map((n) => ({ id: String(n.id), title: String(n.title || '').trim(), text: Device.widgetNoteText(n), color: n.color || '', pinned: !!n.pinned }))
+          .filter((n) => n.title || n.text);
+        let hidden = [];
+        try { hidden = JSON.parse(localStorage.getItem('memento-hidden-sections') || '[]'); } catch (_) { hidden = []; }
+        const viewOf = { project: 'projects', account: 'accounts', document: 'drive', reminder: 'reminders' };
+        const times = new Map(reminders.map((r) => [String(r.id), r.time]));
+        const kind = { reminder: tr('type_reminder'), account: tr('type_account'), document: tr('type_document'), project: tr('type_project') };
+        out.agenda = upcoming.filter((x) => x.date && !hidden.includes(viewOf[x.type]))
+          .map((x) => ({
+            type: x.type, id: String(x.id), date: String(x.date).slice(0, 10),
+            time: x.type === 'reminder' && times.get(String(x.id)) ? times.get(String(x.id)).slice(0, 5) : '',
+            label: x.type === 'account' ? tr('today_renewal_of', { name: x.label }) : x.label,
+            kind: kind[x.type] || '', target: `apri/${x.type}/${x.id}`,
+          }))
+          .sort((a, b) => `${a.date} ${a.time || '99'}`.localeCompare(`${b.date} ${b.time || '99'}`))
+          .slice(0, 40);
+      }
+      D.setWidgetData({ data: JSON.stringify(out) }).catch(() => {});
     },
   };
 

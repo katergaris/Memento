@@ -42,12 +42,23 @@ if (!m.includes('android:scheme="memento"')) {
             </intent-filter>
             <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />`);
 }
-// widget
-if (!m.includes('MementoWidget')) {
-  m = m.replace('</application>', `    <receiver android:name=".MementoWidget" android:exported="true" android:label="@string/widget_name">
+// widget: Oggi (MementoWidget, nome storico), Note, Impegni e il servizio
+// che riempie gli elenchi di Note e Impegni.
+const widgets = [
+  ['MementoWidget', 'widget_name', 'memento_widget_info'],
+  ['MementoNotesWidget', 'widget_notes_name', 'memento_widget_notes_info'],
+  ['MementoAgendaWidget', 'widget_agenda_name', 'memento_widget_agenda_info'],
+];
+for (const [cls, label, info] of widgets) {
+  if (m.includes(`android:name=".${cls}"`)) continue;
+  m = m.replace('</application>', `    <receiver android:name=".${cls}" android:exported="true" android:label="@string/${label}">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
-            <meta-data android:name="android.appwidget.provider" android:resource="@xml/memento_widget_info" />
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/${info}" />
         </receiver>
+    </application>`);
+}
+if (!m.includes('.MementoListService')) {
+  m = m.replace('</application>', `    <service android:name=".MementoListService" android:exported="false" android:permission="android.permission.BIND_REMOTEVIEWS" />
     </application>`);
 }
 fs.writeFileSync(manifestPath, m);

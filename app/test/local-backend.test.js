@@ -50,6 +50,14 @@ test('note, progetti e promemoria rispondono come il server', async () => {
   const upd = await call(be, `/ideas/${idea.data.id}`, 'PUT', { checklist: [{ text: 'a', done: true }] });
   assert.equal(upd.data.title, 'Idea');
   assert.equal(upd.data.checklist[0].done, true);
+  // Note in stile Keep: titolo facoltativo, colore, fissata, archivio.
+  assert.equal((await call(be, '/ideas', 'POST', { title: '', body: '' })).status, 400);
+  const keep = await call(be, '/ideas', 'POST', { body: 'Senza titolo', color: 'pink', pinned: true });
+  assert.equal(keep.status, 201);
+  assert.deepEqual([keep.data.color, keep.data.pinned, keep.data.archived], ['pink', true, false]);
+  const arch = await call(be, `/ideas/${keep.data.id}`, 'PUT', { archived: true, pinned: false, color: 'nonvalido' });
+  assert.deepEqual([arch.data.color, arch.data.pinned, arch.data.archived, arch.data.body], ['', false, true, 'Senza titolo']);
+  assert.equal((await call(be, '/search?q=senza')).data.find((r) => r.id === keep.data.id).label, 'Senza titolo');
 
   const proj = await call(be, '/projects', 'POST', { title: 'Trasloco', status: 'strano', deadline: '2026-12-01' });
   assert.equal(proj.data.status, 'da_fare');

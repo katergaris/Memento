@@ -331,6 +331,12 @@
     list.appendChild(toggleRow(ui, tr('flight_live_setting'), s.live !== false, async (on) => {
       localStorage.setItem('memento-notify', JSON.stringify({ ...N.Notify.settings(), live: on }));
     }));
+    // Note e impegni copiati per i widget della schermata Home (visibili a chi
+    // ha il telefono in mano anche ad app bloccata): si possono spegnere.
+    list.appendChild(toggleRow(ui, tr('widgets_content_setting'), s.widgets !== false, async (on) => {
+      N.Notify.setWidgets(on);
+      await N.Device.updateWidgetData(be);
+    }));
     return block;
   }
   async function bioBlock(ui, engine) {
@@ -455,21 +461,30 @@
   // appena l'app e' sbloccata.
   let pendingLink = null;
   function handleDeepLink(url) {
-    const m = String(url || '').match(/^memento:\/\/([a-z]+)(?:\/([\w-]+))?/i);
+    const m = String(url || '').match(/^memento:\/\/([a-z]+)((?:\/[\w-]+)*)/i);
     if (!m) return;
-    pendingLink = m[1].toLowerCase() + (m[2] ? `/${m[2]}` : '');
+    pendingLink = m[1].toLowerCase() + (m[2] || '');
     runPendingLink();
   }
+  // nota, lista, nota/ID, note, scadenza, impegni, oggi, carte, carta/ID,
+  // ricevi, apri/TIPO/ID (voce degli impegni).
   function runPendingLink() {
     const ui = window.MementoUI;
     if (!pendingLink) return;
     if (!ui || !ui.isReady()) { setTimeout(runPendingLink, 400); return; }
-    const what = pendingLink;
+    const [what, a, b] = pendingLink.split('/');
     pendingLink = null;
-    if (what === 'nota') ui.openQuickCapture();
+    if (what === 'nota' && a) ui.openNote(a);
+    else if (what === 'nota') ui.newNote(false);
+    else if (what === 'lista') ui.newNote(true);
+    else if (what === 'note') ui.render('ideas');
+    else if (what === 'scadenza') ui.newReminder();
+    else if (what === 'impegni') ui.render('reminders');
+    else if (what === 'oggi') ui.render('today');
+    else if (what === 'apri' && a && b) ui.openItem(a, b);
     else if (what === 'carte') ui.render('cards');
     else if (what === 'ricevi') { ui.render('security'); setTimeout(() => ui.receive(), 400); }
-    else if (what.startsWith('carta/')) location.hash = `#/cards/${what.slice(6)}`;
+    else if (what === 'carta' && a) location.hash = `#/cards/${a}`;
   }
   function wireDeepLinks() {
     const App = plugin('App');

@@ -3,5 +3,26 @@
     <string name="shortcut_note">New note</string>
     <string name="shortcut_cards">Cards</string>
     <string name="shortcut_receive">Receive with QR</string>
-    <string name="widget_name">Memento</string>
+    <string name="widget_name">Memento · Today</string>
+    <string name="widget_notes_name">Memento · Notes</string>
+    <string name="widget_agenda_name">Memento · Agenda</string>
+    <string name="widget_today_desc">Today, agenda and boarding pass</string>
+    <string name="widget_notes_desc">Your notes, with New note and New list</string>
+    <string name="widget_agenda_desc">Deadlines and plans for the next days</string>
+    <string name="widget_notes_title">Notes</string>
+    <string name="widget_agenda_title">Agenda</string>
+    <string name="widget_notes_empty">No notes</string>
+    <string name="widget_agenda_empty">Nothing planned</string>
+    <string name="widget_hidden">Open Memento</string>
+    <string name="widget_new_list">New list</string>
+    <string name="widget_new_task">New deadline</string>
+    <string name="widget_today">Today</string>
+    <string name="widget_tomorrow">Tomorrow</string>
+    <string name="widget_btn_note">Note</string>
+    <string name="widget_btn_task">Deadline</string>
+    <string name="widget_btn_receive">Receive</string>
+    <string name="widget_btn_pass">Pass</string>
+    <string name="widget_btn_status">Status</string>
+    <string name="widget_btn_maps">Airport</string>
+    <string name="widget_boarding_pass">Boarding pass</string>
 </resources>

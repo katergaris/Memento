@@ -6,6 +6,7 @@ import android.content.SharedPreferences;
 import android.content.pm.ActivityInfo;
 import android.os.Handler;
 import android.os.Looper;
+import android.util.Base64;
 import android.view.ViewGroup;
 import android.webkit.WebView;
 import com.getcapacitor.JSObject;
@@ -13,6 +14,8 @@ import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import java.io.File;
+import java.io.FileOutputStream;
 import org.json.JSONArray;
 
 // Funzioni del telefono che i plugin di npm non danno: schermo bloccato in
@@ -38,21 +41,37 @@ public class MementoDevicePlugin extends Plugin {
         call.resolve();
     }
 
-    // Solo tratta, data, orario e id della carta: il resto dell'archivio resta
-    // nell'app. Il widget mostra il volo tra "from" (mezzanotte del giorno
-    // prima) e "until" (fine del giorno del volo), in millisecondi.
+    // Prossimo volo per il widget Oggi: tratta, data, orario, posto, id della
+    // carta, indirizzi per lo stato del volo e le indicazioni, e l'immagine del
+    // codice della carta d'imbarco (PNG in base64, salvata nei file privati
+    // dell'app). Il widget lo mostra tra "from" (mezzanotte del giorno prima)
+    // e "until" (fine del giorno del volo), in millisecondi.
     @PluginMethod
     public void setWidgetFlight(PluginCall call) {
         Context c = getContext();
         Double from = call.getDouble("from", 0.0);
         Double until = call.getDouble("until", 0.0);
-        c.getSharedPreferences(MementoWidget.PREFS, Context.MODE_PRIVATE).edit()
+        WidgetData.prefs(c).edit()
             .putString("flight_id", call.getString("id", ""))
             .putString("flight_title", call.getString("title", ""))
             .putString("flight_sub", call.getString("sub", ""))
+            .putString("flight_seat", call.getString("seat", ""))
+            .putString("flight_status", call.getString("status", ""))
+            .putString("flight_maps", call.getString("maps", ""))
             .putLong("flight_from", from == null ? 0L : from.longValue())
             .putLong("flight_until", until == null ? 0L : until.longValue())
             .apply();
+        String code = call.getString("code", "");
+        File f = new File(c.getFilesDir(), MementoWidget.CODE_FILE);
+        if (code == null || code.isEmpty()) {
+            if (f.exists()) f.delete();
+        } else {
+            try (FileOutputStream out = new FileOutputStream(f)) {
+                out.write(Base64.decode(code, Base64.DEFAULT));
+            } catch (Exception e) {
+                if (f.exists()) f.delete();
+            }
+        }
         MementoWidget.refresh(c);
         call.resolve();
     }
@@ -60,11 +79,25 @@ public class MementoDevicePlugin extends Plugin {
     @PluginMethod
     public void clearWidgetFlight(PluginCall call) {
         Context c = getContext();
-        SharedPreferences p = c.getSharedPreferences(MementoWidget.PREFS, Context.MODE_PRIVATE);
-        if (p.contains("flight_id")) {
-            p.edit().remove("flight_id").remove("flight_title").remove("flight_sub").remove("flight_from").remove("flight_until").apply();
+        SharedPreferences p = WidgetData.prefs(c);
+        File f = new File(c.getFilesDir(), MementoWidget.CODE_FILE);
+        if (p.contains("flight_id") || f.exists()) {
+            p.edit().remove("flight_id").remove("flight_title").remove("flight_sub").remove("flight_seat")
+                .remove("flight_status").remove("flight_maps").remove("flight_from").remove("flight_until").apply();
+            if (f.exists()) f.delete();
             MementoWidget.refresh(c);
         }
+        call.resolve();
+    }
+
+    // Copia ridotta di note e impegni per i widget Note, Impegni e Oggi
+    // (JSON preparato dall'app). Con l'interruttore spento arriva vuota.
+    @PluginMethod
+    public void setWidgetData(PluginCall call) {
+        Context c = getContext();
+        String data = call.getString("data", "{}");
+        WidgetData.prefs(c).edit().putString("data", data == null ? "{}" : data).apply();
+        WidgetData.refreshAll(c);
         call.resolve();
     }
 

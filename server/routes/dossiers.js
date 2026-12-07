@@ -1,9 +1,10 @@
 const express = require('express');
 const db = require('../db');
 const router = express.Router();
+const noteLabel = require('../note-label');
 
 const TABLES = {
-  idea: { table: 'ideas', label: (r) => r.title },
+  idea: { table: 'ideas', label: noteLabel },
   project: { table: 'projects', label: (r) => r.title },
   vault: { table: 'vault_entries', label: (r) => r.site },
   account: { table: 'accounts', label: (r) => r.service },

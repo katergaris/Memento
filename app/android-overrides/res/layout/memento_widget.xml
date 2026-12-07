@@ -1,30 +1,121 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Tre tasti che aprono l'app nel punto giusto. Il giorno prima e il giorno
-     di un volo "Carte" lascia il posto al volo (tratta e orario, niente altro
-     dell'archivio): il tocco apre la carta d'imbarco. -->
+<!-- Widget Oggi (4x2). Di solito: data, prossimi tre impegni e quattro tasti.
+     Dal giorno prima di un volo: tratta, orario e posto con il codice della
+     carta d'imbarco pronto da leggere, e i tasti Carta, Stato e Indicazioni. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent" android:layout_height="match_parent"
-    android:orientation="horizontal" android:padding="8dp" android:gravity="center"
+    android:orientation="vertical" android:padding="12dp"
     android:background="@drawable/memento_widget_bg">
-    <TextView android:id="@+id/w_note" android:layout_width="0dp" android:layout_height="match_parent"
-        android:layout_weight="1" android:layout_margin="4dp" android:gravity="center"
-        android:background="@drawable/memento_widget_main" android:text="@string/shortcut_note"
-        android:textColor="#FFFFFF" android:textStyle="bold" android:textSize="13sp" />
-    <TextView android:id="@+id/w_cards" android:layout_width="0dp" android:layout_height="match_parent"
-        android:layout_weight="1" android:layout_margin="4dp" android:gravity="center"
-        android:background="@drawable/memento_widget_btn" android:text="@string/shortcut_cards"
-        android:textColor="#FFFFFF" android:textStyle="bold" android:textSize="13sp" />
-    <LinearLayout android:id="@+id/w_flight" android:layout_width="0dp" android:layout_height="match_parent"
-        android:layout_weight="2" android:layout_margin="4dp" android:orientation="vertical" android:gravity="center"
-        android:paddingStart="10dp" android:paddingEnd="10dp" android:visibility="gone"
-        android:background="@drawable/memento_widget_flight">
-        <TextView android:id="@+id/w_flight_title" android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:textColor="#141B33" android:textStyle="bold" android:textSize="14sp" android:maxLines="1" android:ellipsize="end" />
-        <TextView android:id="@+id/w_flight_sub" android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:textColor="#141B33" android:alpha="0.85" android:textSize="12sp" android:maxLines="1" android:ellipsize="end" />
+
+    <TextView android:id="@+id/w_date" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:paddingStart="4dp" android:paddingBottom="6dp"
+        android:textColor="#FFFFFF" android:textSize="16sp" android:textStyle="bold"
+        android:maxLines="1" android:ellipsize="end" />
+
+    <!-- Impegni -->
+    <LinearLayout android:id="@+id/w_normal" android:layout_width="match_parent" android:layout_height="0dp"
+        android:layout_weight="1" android:orientation="vertical">
+        <LinearLayout android:id="@+id/w_l1" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="horizontal" android:paddingStart="4dp" android:paddingTop="3dp" android:paddingBottom="3dp">
+            <TextView android:id="@+id/w_l1_day" android:layout_width="96dp" android:layout_height="wrap_content"
+                android:textColor="#FF8A70" android:textSize="13sp" android:textStyle="bold" android:maxLines="1" android:ellipsize="end" />
+            <TextView android:id="@+id/w_l1_text" android:layout_width="0dp" android:layout_height="wrap_content"
+                android:layout_weight="1" android:textColor="#FFFFFF" android:textSize="13.5sp" android:maxLines="1" android:ellipsize="end" />
+        </LinearLayout>
+        <LinearLayout android:id="@+id/w_l2" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="horizontal" android:paddingStart="4dp" android:paddingTop="3dp" android:paddingBottom="3dp">
+            <TextView android:id="@+id/w_l2_day" android:layout_width="96dp" android:layout_height="wrap_content"
+                android:textColor="#B9C3E6" android:textSize="13sp" android:textStyle="bold" android:maxLines="1" android:ellipsize="end" />
+            <TextView android:id="@+id/w_l2_text" android:layout_width="0dp" android:layout_height="wrap_content"
+                android:layout_weight="1" android:textColor="#FFFFFF" android:textSize="13.5sp" android:maxLines="1" android:ellipsize="end" />
+        </LinearLayout>
+        <LinearLayout android:id="@+id/w_l3" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="horizontal" android:paddingStart="4dp" android:paddingTop="3dp" android:paddingBottom="3dp">
+            <TextView android:id="@+id/w_l3_day" android:layout_width="96dp" android:layout_height="wrap_content"
+                android:textColor="#B9C3E6" android:textSize="13sp" android:textStyle="bold" android:maxLines="1" android:ellipsize="end" />
+            <TextView android:id="@+id/w_l3_text" android:layout_width="0dp" android:layout_height="wrap_content"
+                android:layout_weight="1" android:textColor="#FFFFFF" android:textSize="13.5sp" android:maxLines="1" android:ellipsize="end" />
+        </LinearLayout>
+        <TextView android:id="@+id/w_none" android:layout_width="match_parent" android:layout_height="match_parent"
+            android:paddingStart="4dp" android:gravity="center_vertical" android:text="@string/widget_agenda_empty"
+            android:textColor="#B9C3E6" android:textSize="13.5sp" android:visibility="gone" />
     </LinearLayout>
-    <TextView android:id="@+id/w_receive" android:layout_width="0dp" android:layout_height="match_parent"
-        android:layout_weight="1" android:layout_margin="4dp" android:gravity="center"
-        android:background="@drawable/memento_widget_btn" android:text="@string/shortcut_receive"
-        android:textColor="#FFFFFF" android:textStyle="bold" android:textSize="13sp" />
+
+    <LinearLayout android:id="@+id/w_buttons" android:layout_width="match_parent" android:layout_height="56dp"
+        android:orientation="horizontal" android:layout_marginTop="6dp">
+        <LinearLayout android:id="@+id/w_note" android:layout_width="0dp" android:layout_height="match_parent"
+            android:layout_weight="1" android:layout_marginEnd="6dp" android:orientation="vertical" android:gravity="center"
+            android:background="@drawable/memento_widget_main" android:contentDescription="@string/shortcut_note">
+            <ImageView android:layout_width="20dp" android:layout_height="20dp" android:src="@drawable/mw_ic_plus" android:tint="#141B33" android:importantForAccessibility="no" />
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/widget_btn_note"
+                android:textColor="#141B33" android:textSize="11.5sp" android:textStyle="bold" android:maxLines="1" />
+        </LinearLayout>
+        <LinearLayout android:id="@+id/w_task" android:layout_width="0dp" android:layout_height="match_parent"
+            android:layout_weight="1" android:layout_marginEnd="6dp" android:orientation="vertical" android:gravity="center"
+            android:background="@drawable/memento_widget_btn" android:contentDescription="@string/widget_new_task">
+            <ImageView android:layout_width="20dp" android:layout_height="20dp" android:src="@drawable/mw_ic_calendar_plus" android:tint="#FFFFFF" android:importantForAccessibility="no" />
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/widget_btn_task"
+                android:textColor="#FFFFFF" android:textSize="11.5sp" android:textStyle="bold" android:maxLines="1" />
+        </LinearLayout>
+        <LinearLayout android:id="@+id/w_cards" android:layout_width="0dp" android:layout_height="match_parent"
+            android:layout_weight="1" android:layout_marginEnd="6dp" android:orientation="vertical" android:gravity="center"
+            android:background="@drawable/memento_widget_btn" android:contentDescription="@string/shortcut_cards">
+            <ImageView android:layout_width="20dp" android:layout_height="20dp" android:src="@drawable/mw_ic_card" android:tint="#FFFFFF" android:importantForAccessibility="no" />
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/shortcut_cards"
+                android:textColor="#FFFFFF" android:textSize="11.5sp" android:textStyle="bold" android:maxLines="1" />
+        </LinearLayout>
+        <LinearLayout android:id="@+id/w_receive" android:layout_width="0dp" android:layout_height="match_parent"
+            android:layout_weight="1" android:orientation="vertical" android:gravity="center"
+            android:background="@drawable/memento_widget_btn" android:contentDescription="@string/shortcut_receive">
+            <ImageView android:layout_width="20dp" android:layout_height="20dp" android:src="@drawable/mw_ic_qr" android:tint="#FFFFFF" android:importantForAccessibility="no" />
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/widget_btn_receive"
+                android:textColor="#FFFFFF" android:textSize="11.5sp" android:textStyle="bold" android:maxLines="1" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- Volo -->
+    <LinearLayout android:id="@+id/w_flight" android:layout_width="match_parent" android:layout_height="0dp"
+        android:layout_weight="1" android:orientation="horizontal" android:visibility="gone">
+        <LinearLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
+            android:orientation="vertical" android:paddingStart="4dp" android:gravity="center_vertical">
+            <TextView android:id="@+id/w_f_title" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:textColor="#FFFFFF" android:textSize="19sp" android:textStyle="bold" android:maxLines="1" android:ellipsize="end" />
+            <TextView android:id="@+id/w_f_sub" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="2dp" android:textColor="#B9C3E6" android:textSize="13sp" android:maxLines="2" android:ellipsize="end" />
+            <TextView android:id="@+id/w_f_seat" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="2dp" android:textColor="#FF8A70" android:textSize="13sp" android:textStyle="bold" android:maxLines="1" />
+        </LinearLayout>
+        <FrameLayout android:id="@+id/w_f_codebox" android:layout_width="wrap_content" android:layout_height="match_parent"
+            android:layout_marginStart="8dp" android:padding="6dp" android:background="@drawable/memento_widget_codebox"
+            android:contentDescription="@string/widget_boarding_pass">
+            <ImageView android:id="@+id/w_f_code" android:layout_width="wrap_content" android:layout_height="match_parent"
+                android:minWidth="80dp" android:maxWidth="170dp" android:adjustViewBounds="true" android:scaleType="fitCenter"
+                android:importantForAccessibility="no" />
+        </FrameLayout>
+    </LinearLayout>
+
+    <LinearLayout android:id="@+id/w_flight_buttons" android:layout_width="match_parent" android:layout_height="44dp"
+        android:orientation="horizontal" android:layout_marginTop="6dp" android:visibility="gone">
+        <LinearLayout android:id="@+id/w_f_open" android:layout_width="0dp" android:layout_height="match_parent"
+            android:layout_weight="1" android:layout_marginEnd="6dp" android:orientation="horizontal" android:gravity="center"
+            android:background="@drawable/memento_widget_main">
+            <ImageView android:layout_width="18dp" android:layout_height="18dp" android:src="@drawable/mw_ic_ticket" android:tint="#141B33" android:importantForAccessibility="no" />
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="6dp"
+                android:text="@string/widget_btn_pass" android:textColor="#141B33" android:textSize="12sp" android:textStyle="bold" android:maxLines="1" />
+        </LinearLayout>
+        <LinearLayout android:id="@+id/w_f_status" android:layout_width="0dp" android:layout_height="match_parent"
+            android:layout_weight="1" android:layout_marginEnd="6dp" android:orientation="horizontal" android:gravity="center"
+            android:background="@drawable/memento_widget_btn">
+            <ImageView android:layout_width="18dp" android:layout_height="18dp" android:src="@drawable/mw_ic_flight" android:tint="#FFFFFF" android:importantForAccessibility="no" />
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="6dp"
+                android:text="@string/widget_btn_status" android:textColor="#FFFFFF" android:textSize="12sp" android:textStyle="bold" android:maxLines="1" />
+        </LinearLayout>
+        <LinearLayout android:id="@+id/w_f_maps" android:layout_width="0dp" android:layout_height="match_parent"
+            android:layout_weight="1" android:orientation="horizontal" android:gravity="center"
+            android:background="@drawable/memento_widget_btn">
+            <ImageView android:layout_width="18dp" android:layout_height="18dp" android:src="@drawable/mw_ic_map" android:tint="#FFFFFF" android:importantForAccessibility="no" />
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="6dp"
+                android:text="@string/widget_btn_maps" android:textColor="#FFFFFF" android:textSize="12sp" android:textStyle="bold" android:maxLines="1" />
+        </LinearLayout>
+    </LinearLayout>
 </LinearLayout>

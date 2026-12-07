@@ -1,6 +1,7 @@
 const express = require('express');
 const db = require('../db');
 const router = express.Router();
+const noteLabel = require('../note-label');
 
 // In LIKE i caratteri % e _ sono jolly: senza escape cercare "100%" o "a_b"
 // restituiva risultati non pertinenti (o addirittura tutto il contenuto).
@@ -15,9 +16,9 @@ router.get('/', (req, res) => {
 
   const results = [];
 
-  db.prepare("SELECT id, title FROM ideas WHERE deleted_at IS NULL AND (title LIKE ? ESCAPE '\\' OR body LIKE ? ESCAPE '\\' OR tags LIKE ? ESCAPE '\\')")
-    .all(q, q, q)
-    .forEach((r) => results.push({ type: 'idea', id: r.id, label: r.title }));
+  db.prepare("SELECT id, title, body, checklist FROM ideas WHERE deleted_at IS NULL AND (title LIKE ? ESCAPE '\\' OR body LIKE ? ESCAPE '\\' OR tags LIKE ? ESCAPE '\\' OR checklist LIKE ? ESCAPE '\\')")
+    .all(q, q, q, q)
+    .forEach((r) => results.push({ type: 'idea', id: r.id, label: noteLabel(r) }));
 
   db.prepare("SELECT id, title FROM projects WHERE deleted_at IS NULL AND (title LIKE ? ESCAPE '\\' OR description LIKE ? ESCAPE '\\' OR tags LIKE ? ESCAPE '\\')")
     .all(q, q, q)
