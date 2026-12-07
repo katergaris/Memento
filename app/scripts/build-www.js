@@ -16,11 +16,18 @@ for (const f of ['crypto.js', 'totp.js', 'local-backend.js', 'native.js', 'shell
   fs.copyFileSync(path.join(APP, 'src', f), path.join(WWW, 'app-src', f));
 }
 
-// Configurazione dell'app: l'ID client Google (tipo "Applicazione web")
-// per la sincronizzazione con Drive arriva dalla variabile d'ambiente
-// GOOGLE_WEB_CLIENT_ID (in GitHub Actions: variabile del repository).
+// Configurazione dell'app. Il canale ('github' sul branch main, 'play' sul
+// branch play) viene da canale.json. L'ID client Google (tipo
+// "Applicazione web") per Drive arriva dalla variabile d'ambiente
+// GOOGLE_WEB_CLIENT_ID (in GitHub Actions: variabile del repository) e
+// serve solo alla versione del Play Store.
+const canale = require('../canale.json');
 fs.writeFileSync(path.join(WWW, 'app-src', 'config.js'),
-  `window.MEMENTO_CONFIG = ${JSON.stringify({ googleWebClientId: process.env.GOOGLE_WEB_CLIENT_ID || '' })};\n`);
+  `window.MEMENTO_CONFIG = ${JSON.stringify({
+    canale: canale.canale,
+    kofi: canale.kofi || '',
+    googleWebClientId: canale.canale === 'play' ? (process.env.GOOGLE_WEB_CLIENT_ID || '') : '',
+  })};\n`);
 
 // Caratteri: file woff2 latin dai pacchetti @fontsource.
 const fontsDir = path.join(WWW, 'fonts');

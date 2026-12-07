@@ -5,6 +5,10 @@
 (function () {
   const Cap = window.Capacitor;
   const plugin = (name) => (Cap && Cap.Plugins && Cap.Plugins[name]) || null;
+  // Versione dell'app: 'github' (APK dalle Release) o 'play' (Play Store).
+  // La decide app/canale.json, diverso nei branch main e play.
+  const CONFIG = window.MEMENTO_CONFIG || {};
+  const CANALE = CONFIG.canale === 'play' ? 'play' : 'github';
   const tr = (k, p) => window.MementoI18n.t(k, p);
   const pref = (key, def) => { try { return { ...def, ...JSON.parse(localStorage.getItem(key) || '{}') }; } catch (_) { return { ...def }; } };
   const setPref = (key, value) => localStorage.setItem(key, JSON.stringify(value));
@@ -407,7 +411,8 @@
 
   const Sync = {
     clientId: () => (window.MEMENTO_CONFIG && window.MEMENTO_CONFIG.googleWebClientId) || '',
-    configured: () => !!(Sync.clientId() && plugin('SocialLogin')),
+    // Solo nella versione del Play Store: la versione GitHub non ha Google Drive.
+    configured: () => CANALE === 'play' && !!(Sync.clientId() && plugin('SocialLogin')),
     settings: () => pref(SYNC_KEY, { on: false, last: null, error: '' }),
     async token(interactive = true) {
       if (token && Date.now() < tokenUntil) return token;
@@ -626,7 +631,8 @@
     return 0;
   };
   const Update = {
-    available: () => !!plugin('ApkUpdater'),
+    // Solo nella versione GitHub: sul Play Store aggiorna Google Play.
+    available: () => CANALE === 'github' && !!plugin('ApkUpdater'),
     async current() {
       const App = plugin('App');
       try { return (await App.getInfo()).version; } catch (_) { return null; }
@@ -828,5 +834,64 @@
     },
   };
 
-  window.MementoNative = { Notify, Device, FlightLive, Bio, Sync, Update, ServerSync };
+
+  // ==================================================================
+  // SOSTIENI MEMENTO
+  // ==================================================================
+  // Play Store: mance con Google Play (prodotti a consumo creati in Play
+  // Console con questi ID), un link a pagamenti esterni non e' permesso.
+  // GitHub: link a Ko-fi, se la pagina e' indicata in canale.json.
+  const TIPS = [['mancia_piccola', 'tip_small', 'coffee'], ['mancia_grande', 'tip_big', 'hand-heart']];
+  const Tips = {
+    prices: null,
+    block(ui) {
+      const kofi = /^https:\/\/ko-fi\.com\/[^/]+$/.test(CONFIG.kofi || '') ? CONFIG.kofi : '';
+      const D = plugin('Donazioni');
+      if (CANALE === 'play' ? !D : !kofi) return null;
+      const icon = (n) => (ui.icon ? ui.icon(n, 22) : '');
+      const b = ui.el(`<div class="section-block"><h3>${ui.esc(tr('tip_title'))}</h3></div>`);
+      if (CANALE === 'github') {
+        const a = ui.el(`<a class="tip-row" target="_blank" rel="noopener">${icon('heart')}<span class="tip-label">Ko-fi</span></a>`);
+        a.href = kofi;
+        b.appendChild(a);
+        return b;
+      }
+      const rows = TIPS.map(([id, label, ic]) => {
+        const r = ui.el(`<button type="button" class="tip-row" disabled>${icon(ic)}<span class="tip-label"></span><span class="tip-price"></span></button>`);
+        r.querySelector('.tip-label').textContent = tr(label);
+        r.addEventListener('click', () => D.compra({ id }).catch(() => ui.toast(tr('tip_unavailable'))));
+        b.appendChild(r);
+        return [id, r];
+      });
+      const paint = () => rows.forEach(([id, r]) => {
+        const p = Tips.prices && Tips.prices[id];
+        r.querySelector('.tip-price').textContent = p || '';
+        r.disabled = !p;
+      });
+      if (Tips.prices) paint();
+      else {
+        D.prodotti().then((res) => {
+          Tips.prices = {};
+          for (const p of (res && res.prodotti) || []) Tips.prices[p.id] = p.prezzo;
+          paint();
+        }).catch(() => {});
+      }
+      return b;
+    },
+    listen() {
+      const D = plugin('Donazioni');
+      if (CANALE !== 'play' || !D || Tips.listening) return;
+      Tips.listening = true;
+      D.addListener('donazione', (d) => {
+        const ui = window.MementoUI;
+        if (!ui) return;
+        if (d.esito === 'grazie') ui.toast(tr('tip_thanks'));
+        else if (d.esito === 'attesa') ui.toast(tr('tip_pending'));
+        else if (d.esito === 'errore' || d.esito === 'non_disponibile') ui.toast(tr('tip_unavailable'));
+      });
+    },
+  };
+  Tips.listen();
+
+  window.MementoNative = { Notify, Device, FlightLive, Bio, Sync, Update, ServerSync, Tips, canale: CANALE };
 })();

@@ -10,8 +10,15 @@ const AND = path.join(APP, 'android', 'app', 'src', 'main');
 const OVR = path.join(APP, 'android-overrides');
 const PKG_DIR = path.join(AND, 'java', 'io', 'github', 'katergaris', 'memento');
 
-// 1. Java (MainActivity con l'aggancio per Google, widget)
-for (const f of fs.readdirSync(path.join(OVR, 'java'))) fs.copyFileSync(path.join(OVR, 'java', f), path.join(PKG_DIR, f));
+// Versione: 'github' (branch main) o 'play' (branch play), da canale.json.
+const CANALE = require('../canale.json');
+const PLAY = CANALE.canale === 'play';
+
+// 1. Java: widget e plugin comuni, poi quelli del canale (GitHub:
+// aggiornamento dell'APK; Play: mance e accesso Google) con la sua MainActivity.
+for (const dir of [path.join(OVR, 'java'), path.join(OVR, 'canale', PLAY ? 'play' : 'github', 'java')]) {
+  for (const f of fs.readdirSync(dir)) fs.copyFileSync(path.join(dir, f), path.join(PKG_DIR, f));
+}
 // 2. Risorse
 const copyDir = (from, to) => {
   fs.mkdirSync(to, { recursive: true });
@@ -25,7 +32,8 @@ copyDir(path.join(OVR, 'res'), path.join(AND, 'res'));
 // 3. Manifest
 const manifestPath = path.join(AND, 'AndroidManifest.xml');
 let m = fs.readFileSync(manifestPath, 'utf8');
-const perms = ['CAMERA', 'USE_BIOMETRIC', 'POST_NOTIFICATIONS', 'RECEIVE_BOOT_COMPLETED', 'REQUEST_INSTALL_PACKAGES'];
+// REQUEST_INSTALL_PACKAGES serve solo all'aggiornamento dell'APK (vietato su Play).
+const perms = ['CAMERA', 'USE_BIOMETRIC', 'POST_NOTIFICATIONS', 'RECEIVE_BOOT_COMPLETED', ...(PLAY ? [] : ['REQUEST_INSTALL_PACKAGES'])];
 for (const p of perms) {
   const tag = `<uses-permission android:name="android.permission.${p}" />`;
   if (!m.includes(tag)) m = m.replace('<application', `${tag}\n    <application`);
@@ -73,7 +81,20 @@ fs.writeFileSync(manifestPath, m);
   fs.writeFileSync(fp, x);
 }
 
-// 4. Icona a tema (Android 13+): strato monocromatico = il simbolo
+// 4. Play Store: ID dell'app (il pacchetto Java resta quello di sempre) e
+// libreria di Google Play Billing per le mance.
+if (PLAY) {
+  const gradlePath = path.join(APP, 'android', 'app', 'build.gradle');
+  let g = fs.readFileSync(gradlePath, 'utf8');
+  if (CANALE.appId) g = g.replace(/applicationId "[^"]+"/, `applicationId "${CANALE.appId}"`);
+  if (!g.includes('com.android.billingclient:billing')) {
+    g = g.replace(/dependencies \{/, 'dependencies {\n    implementation "com.android.billingclient:billing:8.0.0"');
+  }
+  if (CANALE.appId && !g.includes(`applicationId "${CANALE.appId}"`)) throw new Error('build.gradle: applicationId non trovato');
+  fs.writeFileSync(gradlePath, g);
+}
+
+// 5. Icona a tema (Android 13+): strato monocromatico = il simbolo
 for (const f of ['ic_launcher.xml', 'ic_launcher_round.xml']) {
   const p = path.join(AND, 'res', 'mipmap-anydpi-v26', f);
   if (!fs.existsSync(p)) continue;

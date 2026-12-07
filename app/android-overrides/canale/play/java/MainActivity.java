@@ -9,16 +9,18 @@ import ee.forgr.capacitor.social.login.GoogleProvider;
 import ee.forgr.capacitor.social.login.ModifiedMainActivityForSocialLoginPlugin;
 import ee.forgr.capacitor.social.login.SocialLoginPlugin;
 
-// Attivita' principale con l'aggancio per l'accesso Google con permessi
-// aggiuntivi (Drive, cartella privata dell'app): il risultato
-// dell'autorizzazione torna qui e va passato al plugin SocialLogin.
-// Il workflow la copia sopra quella generata da "npx cap add android".
+// Attivita' principale della versione Play Store (branch play): mance con
+// Google Play e aggancio per l'accesso Google con permessi aggiuntivi
+// (Drive, cartella privata dell'app): il risultato dell'autorizzazione torna
+// qui e va passato al plugin SocialLogin. Niente aggiornamento dell'APK
+// (vietato dalle regole di Play). Lo script patch-android.js la copia sopra
+// quella generata da "npx cap add android".
 public class MainActivity extends BridgeActivity implements ModifiedMainActivityForSocialLoginPlugin {
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
         // Plugin dell'app (non da npm): va registrato prima di super.onCreate.
-        registerPlugin(ApkUpdaterPlugin.class);
+        registerPlugin(DonazioniPlugin.class);
         registerPlugin(MementoDevicePlugin.class);
         super.onCreate(savedInstanceState);
     }

@@ -132,11 +132,10 @@
         const m = cd.match(/filename\*?=(?:UTF-8'')?"?([^";]+)"?/i);
         await saveFile(await res.blob(), m ? decodeURIComponent(m[1]) : 'memento-file');
       },
-      async extendSettings(root2, ui) {
-        root2.appendChild(notifyBlock(ui, this));
-        if (window.MementoNative && window.MementoNative.Update.available()) root2.appendChild(window.MementoNative.Update.block(ui));
-        root2.appendChild(await bioBlock(ui, null));
-        root2.appendChild(appBlock(ui, tr('app_mode_server_on', { url: root })));
+      async extendSettings(G, ui) {
+        G.notify.push(notifyBlock(ui, this));
+        G.security.push(await bioBlock(ui, null));
+        appGroup(G, ui, tr('app_mode_server_on', { url: root }));
       },
     };
   }
@@ -193,9 +192,9 @@
         throw new Error(tr('err_unexpected'));
       },
       // Sezione Impostazioni sul telefono: dati, password, modalita'.
-      async renderSettings(root, ui) {
-        root.innerHTML = '';
-        root.appendChild(ui.el(`<div class="view-header"><h2>${esc(tr('nav_security_title'))}</h2></div>`));
+      // Impostazioni sul telefono: i blocchi vanno nei gruppi (G), la pagina
+      // la disegna showSettings di app.js.
+      async renderSettings(G, ui) {
         const counts = be.counts();
         const data = ui.el(`<div class="section-block"><h3>${esc(tr('local_data_title'))}</h3>
           <p class="card-sub">${esc(tr('local_data_counts', { notes: counts.ideas, vault: counts.vault, docs: counts.documents }))}</p>
@@ -205,14 +204,14 @@
           </div></div>`);
         data.querySelector('[data-export]').addEventListener('click', () => exportFlow().catch((e) => ui.toast(e.message)));
         data.querySelector('[data-import]').addEventListener('click', () => importFlow(ui).catch((e) => ui.toast(e.message)));
-        root.appendChild(data);
+        G.data.push(data);
 
         // Ricevere da un altro telefono: ogni elemento va nella sua sezione.
         const recv = ui.el(`<div class="section-block"><h3>${esc(tr('local_receive_title'))}</h3>
           <div class="card-actions" style="padding-top:4px"><button type="button" class="btn btn-primary" data-receive>${esc(tr('qr_receive'))}</button><button type="button" class="btn" data-open-file>${esc(tr('transfer_open_file_btn'))}</button></div></div>`);
         recv.querySelector('[data-receive]').addEventListener('click', () => ui.receive());
         recv.querySelector('[data-open-file]').addEventListener('click', () => ui.openTransferFile());
-        root.appendChild(recv);
+        G.share.push(recv);
 
         // Sincronizzazione con Google Drive: solo se la build ha l'accesso a
         // Google (variabile GOOGLE_WEB_CLIENT_ID), altrimenti non si mostra.
@@ -220,27 +219,22 @@
           const sync = ui.el(`<div class="section-block"><h3>${esc(tr('local_sync_title'))}</h3>
             <p class="card-sub" data-sync-state></p>
             <div class="card-actions" style="padding-top:10px" data-sync-actions></div></div>`);
-          root.appendChild(sync);
+          G.data.push(sync);
           window.MementoNative.Sync.renderPanel(sync, ui, be);
         }
 
-        if (window.MementoNative) root.appendChild(window.MementoNative.ServerSync.block(ui, be));
+        if (window.MementoNative) G.data.push(window.MementoNative.ServerSync.block(ui, be));
 
         const info = await (await be.request('/security')).json();
-        root.appendChild(ui.totpBlock(info));
-        root.appendChild(await bioBlock(ui, be));
-        root.appendChild(notifyBlock(ui, this));
-        if (window.MementoNative && window.MementoNative.Update.available()) root.appendChild(window.MementoNative.Update.block(ui));
+        G.notify.push(notifyBlock(ui, this));
 
         const pw = ui.el(`<div class="section-block"><h3>${esc(tr('local_password_title'))}</h3>
           <div class="card-actions" style="padding-top:4px"><button type="button" class="btn" data-change>${esc(tr('local_change_password'))}</button></div></div>`);
         pw.querySelector('[data-change]').addEventListener('click', () => changePasswordFlow(ui));
-        root.appendChild(pw);
+        G.security.push(pw, await bioBlock(ui, be), ui.totpBlock(info));
 
-        root.appendChild(ui.themeBlock());
-        root.appendChild(ui.sectionsBlock());
-        root.appendChild(appBlock(ui, tr('app_mode_local_on')));
-        root.appendChild(ui.logoutBlock());
+        G.look.push(ui.themeBlock(), ui.sectionsBlock());
+        appGroup(G, ui, tr('app_mode_local_on'));
         return true;
       },
     };
@@ -356,6 +350,15 @@
       N.Bio.setVault(on);
     }));
     return block;
+  }
+
+  // Gruppo App: aggiornamenti (solo versione GitHub), Sostieni Memento,
+  // modalita'. "Esci" lo aggiunge app.js in fondo.
+  function appGroup(G, ui, label) {
+    const N = window.MementoNative;
+    if (N && N.Update.available()) G.app.push(N.Update.block(ui));
+    if (N && N.Tips) G.app.push(N.Tips.block(ui));
+    G.app.push(appBlock(ui, label));
   }
 
   // Blocco comune: modalita' attuale e cambio modalita'.

@@ -3,13 +3,20 @@ name: App Android
 # Costruisce l'APK di Memento (Capacitor) a ogni push che tocca l'interfaccia
 # o l'app. Con un tag "app-v*" pubblica anche una Release con l'APK.
 #
+# Due versioni, scelte da app/canale.json:
+# - branch main (canale "github"): APK con aggiornamento dalle Release, Ko-fi,
+#   niente Google Drive;
+# - branch play (canale "play"): APK + AAB per Play Console (solo artefatti,
+#   nessuna Release), mance con Google Play, Drive, appId del Play Store.
+#
 # Firma: se ci sono i segreti ANDROID_KEYSTORE_B64 e ANDROID_KEYSTORE_PASSWORD
 # l'APK e' firmato sempre con la stessa chiave (gli aggiornamenti si
-# installano sopra senza perdere i dati). Senza segreti esce un APK di prova
-# firmato con una chiave usa e getta: non aggiornabile.
+# installano sopra senza perdere i dati); per il Play Store la stessa chiave
+# fa da chiave di caricamento. Senza segreti esce un APK di prova firmato con
+# una chiave usa e getta: non aggiornabile.
 on:
   push:
-    branches: [main, app-android]
+    branches: [main, app-android, play]
     paths: ['public/**', 'app/**', '.github/workflows/android.yml']
     tags: ['app-v*']
   workflow_dispatch: {}
@@ -42,6 +49,9 @@ jobs:
           GOOGLE_WEB_CLIENT_ID: ${{ vars.GOOGLE_WEB_CLIENT_ID }}
         run: |
           npm ci
+          # Plugin che il canale non usa (GitHub: niente Google Drive).
+          node scripts/canale.js
+          echo "CANALE=$(node -p "require('./canale.json').canale")" >> "$GITHUB_ENV"
           node scripts/build-www.js
 
       - name: Progetto Android
@@ -60,7 +70,8 @@ jobs:
 
       - name: Compila
         working-directory: app/android
-        run: ./gradlew --no-daemon assembleRelease
+        run: |
+          if [ "$CANALE" = play ]; then ./gradlew --no-daemon assembleRelease bundleRelease; else ./gradlew --no-daemon assembleRelease; fi
 
       - name: Firma
         env:
@@ -73,6 +84,14 @@ jobs:
           if [ -n "$KS_B64" ] && [ -n "$KS_PASS" ]; then
             echo "$KS_B64" | base64 -d > release.p12
             "$BT/apksigner" sign --ks release.p12 --ks-type PKCS12 --ks-pass env:KS_PASS --out memento.apk aligned.apk
+            # AAB per il Play Store, firmato con la stessa chiave (chiave di caricamento di Play App Signing)
+            AAB=android/app/build/outputs/bundle/release/app-release.aab
+            if [ -f "$AAB" ]; then
+              ALIAS=$(keytool -list -keystore release.p12 -storetype PKCS12 -storepass:env KS_PASS | grep PrivateKeyEntry | head -1 | cut -d, -f1)
+              jarsigner -keystore release.p12 -storetype PKCS12 -storepass:env KS_PASS -sigalg SHA256withRSA -digestalg SHA-256 \
+                -signedjar memento.aab "$AAB" "$ALIAS"
+              jarsigner -verify memento.aab | tail -1
+            fi
             echo "SIGNED=release" >> "$GITHUB_ENV"
           else
             keytool -genkeypair -keystore test.p12 -storetype PKCS12 -storepass memento-test -alias test \
@@ -82,16 +101,22 @@ jobs:
           fi
           "$BT/apksigner" verify memento.apk
           VERSION=$(node -p "require('./package.json').version")
-          mv memento.apk "memento-${VERSION}-${GITHUB_RUN_NUMBER}.apk"
+          SUF=""; [ "$CANALE" = play ] && SUF="-play"
+          mv memento.apk "memento${SUF}-${VERSION}-${GITHUB_RUN_NUMBER}.apk"
+          if [ -f memento.aab ]; then mv memento.aab "memento${SUF}-${VERSION}-${GITHUB_RUN_NUMBER}.aab"; fi
 
       - uses: actions/upload-artifact@v4
         with:
-          name: memento-apk-${{ env.SIGNED }}
-          path: app/memento-*.apk
+          name: memento-${{ env.CANALE }}-${{ env.SIGNED }}
+          path: |
+            app/memento-*.apk
+            app/memento-*.aab
           retention-days: 30
 
+      # Release solo per la versione GitHub: l'APK del Play Store non si
+      # distribuisce fuori da Play (l'AAB resta negli artefatti).
       - name: Release
-        if: startsWith(github.ref, 'refs/tags/app-v') && env.SIGNED == 'release'
+        if: startsWith(github.ref, 'refs/tags/app-v') && env.SIGNED == 'release' && env.CANALE == 'github'
         uses: softprops/action-gh-release@v2
         with:
           files: app/memento-*.apk
