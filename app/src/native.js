@@ -335,22 +335,60 @@
       } catch (_) { return false; }
     },
     // Sblocco: la chiave dell'archivio sta nel portachiavi di Android.
+    // Modo "plain": chiave AES del plugin, impronta chiesta da noi. Su alcuni
+    // telefoni il salvataggio fallisce ("Failed to save credentials": chiave
+    // rimasta rovinata, StrongBox che non cifra): si cancella e si riprova, poi
+    // si passa al modo "secure" (chiave legata all'impronta, prompt del plugin).
+    async saveKey(engine, { allowSecure = true } = {}) {
+      const NB = plugin('NativeBiometric');
+      const raw = await engine.exportRawKey();
+      const plain = () => NB.setCredentials({ username: 'memento', password: raw, server: BIO_SERVER });
+      const errs = [];
+      if (Bio.settings().mode !== 'secure') {
+        try { await plain(); return 'plain'; } catch (e) { errs.push(e); }
+        try { await NB.deleteCredentials({ server: BIO_SERVER }); } catch (_) { /* gia' assente */ }
+        try { await plain(); return 'plain'; } catch (e) { errs.push(e); }
+      }
+      if (allowSecure) {
+        try {
+          await NB.setCredentials({
+            username: 'memento', password: raw, server: BIO_SERVER, accessControl: 2,
+            title: 'Memento', negativeButtonText: tr('btn_cancel'),
+          });
+          return 'secure';
+        } catch (e) { errs.push(e); }
+      }
+      const detail = errs.map((e) => [e && e.code, e && e.message].filter(Boolean).join(' ')).filter(Boolean).pop() || '';
+      throw new Error(tr('bio_save_failed') + (detail ? ` (${detail})` : ''));
+    },
     async enableUnlock(engine) {
       if (!(await Bio.verify(tr('bio_enable_reason')))) throw new Error(tr('bio_failed'));
-      await plugin('NativeBiometric').setCredentials({ username: 'memento', password: await engine.exportRawKey(), server: BIO_SERVER });
-      setPref(BIO_KEY, { ...Bio.settings(), unlock: true });
+      const mode = await Bio.saveKey(engine);
+      setPref(BIO_KEY, { ...Bio.settings(), unlock: true, mode });
     },
     async disableUnlock() {
       try { await plugin('NativeBiometric').deleteCredentials({ server: BIO_SERVER }); } catch (_) { /* gia' assente */ }
-      setPref(BIO_KEY, { ...Bio.settings(), unlock: false });
+      setPref(BIO_KEY, { ...Bio.settings(), unlock: false, mode: undefined });
     },
     async refreshKey(engine) {
       if (!Bio.settings().unlock || !plugin('NativeBiometric')) return;
-      await plugin('NativeBiometric').setCredentials({ username: 'memento', password: await engine.exportRawKey(), server: BIO_SERVER });
+      const mode = await Bio.saveKey(engine);
+      setPref(BIO_KEY, { ...Bio.settings(), mode });
     },
     async unlock(engine) {
-      if (!(await Bio.verify(tr('bio_unlock_reason')))) return false;
-      const cred = await plugin('NativeBiometric').getCredentials({ server: BIO_SERVER });
+      const NB = plugin('NativeBiometric');
+      let cred;
+      if (Bio.settings().mode === 'secure') {
+        // Il plugin mostra da se' la richiesta dell'impronta.
+        try {
+          cred = await NB.getSecureCredentials({
+            server: BIO_SERVER, title: 'Memento', subtitle: tr('bio_unlock_reason'), negativeButtonText: tr('btn_cancel'),
+          });
+        } catch (_) { return false; }
+      } else {
+        if (!(await Bio.verify(tr('bio_unlock_reason')))) return false;
+        cred = await NB.getCredentials({ server: BIO_SERVER });
+      }
       await engine.unlockWithKey(cred.password);
       return true;
     },
