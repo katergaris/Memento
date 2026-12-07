@@ -9,7 +9,7 @@ name: App Android
 # firmato con una chiave usa e getta: non aggiornabile.
 on:
   push:
-    branches: [main, app-android]
+    branches: [main, app-android, note-keep-widget]
     paths: ['public/**', 'app/**', '.github/workflows/android.yml']
     tags: ['app-v*']
   workflow_dispatch: {}
