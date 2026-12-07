@@ -1565,3 +1565,23 @@ body.selecting .tabbar, body.selecting .header-search-btn { visibility: hidden; 
 .fl-links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 2px; }
 .fl-links .btn { font-weight: 700; color: var(--fl-ink, var(--ink)); }
 .fl-links .btn svg { width: 14px; height: 14px; }
+/* Stato del volo letto da FlightView */
+.fl-status-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.fl-refresh { width: 34px; height: 34px; border: none; border-radius: 10px; background: color-mix(in srgb, var(--fl-ink, var(--accent)) 10%, transparent); color: var(--fl-ink, var(--accent)); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+.fl-refresh.busy svg { animation: fl-spin .9s linear infinite; }
+@keyframes fl-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .fl-refresh.busy svg { animation-duration: 3s; } }
+.fl-live:empty { display: none; }
+.fl-live { display: flex; flex-direction: column; gap: 6px; margin: 4px 0 6px; }
+.fl-live-head { display: flex; align-items: center; gap: 8px; }
+.fl-badge { padding: 3px 10px; border-radius: 999px; font-size: 13px; font-weight: 800; background: #E3F4E6; color: #1B6B2E; }
+.fl-badge[data-status="delayed"], .fl-badge[data-status="diverted"] { background: #FFF1D6; color: #8A5300; }
+.fl-badge[data-status="cancelled"] { background: #FDE2E0; color: #A3231A; }
+.fl-badge[data-status="departed"], .fl-badge[data-status="landed"] { background: #E3ECFF; color: #1F3F99; }
+.fl-late { font-weight: 800; color: #B26A00; }
+.fl-live-row { display: grid; grid-template-columns: 76px 1fr; gap: 8px; align-items: baseline; }
+.fl-live-label { font-size: 12.5px; font-weight: 700; color: var(--text-faint); }
+.fl-live-val { font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
+.fl-live-val s { color: var(--text-faint); font-weight: 500; }
+.fl-live-at { color: var(--text-faint); font-size: 12px; }
+.form-row.loading label::after { content: ' …'; }

@@ -20,7 +20,7 @@
   const Notify = {
     available: () => !!plugin('LocalNotifications'),
     // on = scadenze (da accendere), flights = voli (accesi finche' non si spengono)
-    settings: () => pref(NOTIFY_KEY, { on: false, hour: 9, flights: true }),
+    settings: () => pref(NOTIFY_KEY, { on: false, hour: 9, flights: true, live: true }),
     async enable(on) {
       const LN = plugin('LocalNotifications');
       if (on && LN) {
@@ -89,7 +89,10 @@
         list.push(n);
       };
       if (time) {
-        const dep = at(date, time);
+        // Ritardo letto da FlightView (se c'e'): le notifiche si spostano.
+        const live = FlightLive.cached(card.id);
+        const late = live && window.MementoFlightView ? window.MementoFlightView.delayMinutes(live.info) : 0;
+        const dep = new Date(at(date, time).getTime() + (late > 0 && late < 720 ? late : 0) * 60000);
         add(new Date(dep.getTime() - 24 * 3600 * 1000), tr('card_flight_notify_tomorrow', { route }), [flight, time].join(' · '), 'giorno');
         add(new Date(dep.getTime() - 3 * 3600 * 1000), tr('card_flight_notify_soon', { flight, time }), [route, seat].filter(Boolean).join(' · '), 'ore', true, dep.getTime());
       } else {
@@ -155,6 +158,40 @@
         if (x && x.type === 'card' && x.id) window.MementoShell.openLink(`memento://carta/${x.id}`);
       });
     },
+  };
+
+  // ==================================================================
+  // STATO DEL VOLO DA FLIGHTVIEW: la pagina pubblica del volo si apre in
+  // una finestra invisibile sul telefono (plugin MementoDevice) e se ne legge
+  // il testo con flightview.js. Solo su richiesta: quando si aggiunge la
+  // carta e con il tasto "Aggiorna". Ultimo risultato salvato sul telefono.
+  // ==================================================================
+  const LIVE_KEY = 'memento-flight-live:';
+  const FlightLive = {
+    available: () => !!plugin('MementoDevice') && !!window.MementoFlightView && Notify.settings().live !== false,
+    // Primo volo della carta: dal codice del biglietto o dal nome.
+    target(card) {
+      const bp = window.MementoBCBP && window.MementoBCBP.parse(card.number);
+      const leg = bp && bp.legs[0];
+      if (leg && leg.date) return { carrier: leg.carrier, flight: leg.flight, date: leg.date, from: leg.from };
+      const f = String(card.name || '').match(/\b([A-Z0-9]{2})\s?(\d{1,4})\b/);
+      const r = String(card.name || '').match(/\b([A-Z]{3})\s*(?:→|->|-)/);
+      const date = card.expiry_date && card.expiry_date.slice(0, 10);
+      return f && date ? { carrier: f[1], flight: f[2], date, from: r ? r[1] : '' } : null;
+    },
+    async lookup(t) {
+      const D = plugin('MementoDevice');
+      if (!D || !t || !window.MementoFlightView) return null;
+      const r = await D.readPage({ url: window.MementoFlightView.url(t.carrier, t.flight, t.date, t.from), timeout: 20000 });
+      return window.MementoFlightView.parse(r && r.text);
+    },
+    cached(id) { try { return JSON.parse(localStorage.getItem(LIVE_KEY + id) || 'null'); } catch (_) { return null; } },
+    async refresh(card) {
+      const info = await FlightLive.lookup(FlightLive.target(card));
+      if (info && !info.notFound) localStorage.setItem(LIVE_KEY + card.id, JSON.stringify({ info, at: Date.now() }));
+      return info;
+    },
+    forget(id) { localStorage.removeItem(LIVE_KEY + id); },
   };
 
   // ==================================================================
@@ -683,5 +720,5 @@
     },
   };
 
-  window.MementoNative = { Notify, Device, Bio, Sync, Update, ServerSync };
+  window.MementoNative = { Notify, Device, FlightLive, Bio, Sync, Update, ServerSync };
 })();

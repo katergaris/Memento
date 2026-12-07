@@ -328,6 +328,9 @@
       await N.Notify.enableFlights(on);
       await N.Notify.reschedule(be);
     }));
+    list.appendChild(toggleRow(ui, tr('flight_live_setting'), s.live !== false, async (on) => {
+      localStorage.setItem('memento-notify', JSON.stringify({ ...N.Notify.settings(), live: on }));
+    }));
     return block;
   }
   async function bioBlock(ui, engine) {
