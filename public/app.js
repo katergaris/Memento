@@ -3916,7 +3916,9 @@
         eye.innerHTML = phIcon(shown ? 'eye-slash' : 'eye', 22);
         eye.setAttribute('aria-label', tr(shown ? 'title_hide' : 'title_show'));
       };
-      if (!grouped) eye.remove();
+      // Carta d'imbarco: il testo del codice e' illeggibile, niente occhio
+      // (resta visibile solo se il codice non si riesce a disegnare).
+      if (!grouped || (card.kind === 'volo' && drawn)) eye.remove();
       eye.addEventListener('click', () => { shown = !shown; paintNum(); haptic(); });
       paintNum();
       // Luminosita' al massimo mentre la carta e' aperta: lo scanner della
