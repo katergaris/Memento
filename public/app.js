@@ -3974,7 +3974,7 @@
         }
         // Stato del volo: ultimo dato letto da FlightView (stato, ritardo,
         // terminal, gate, arrivo), tasto per aggiornarlo (solo app Android) e
-        // tasti che aprono Google e FlightView nel browser.
+        // tasto che apre la ricerca Google del volo nel browser.
         if (flight.flights.length) {
           const N = window.MementoNative;
           const FV = window.MementoFlightView;
@@ -4039,13 +4039,6 @@
             g.href = `https://www.google.com/search?q=${encodeURIComponent(`${code.replace(' ', '')} ${tr('card_flight_status_q')}`)}`;
             g.innerHTML = `${esc(many ? `${code} · Google` : 'Google')} ${phIcon('arrow-right', 14)}`;
             links.appendChild(g);
-            const t = l && l.date ? { carrier: l.carrier, flight: l.flight, date: l.date, from: l.from } : (live ? live.target(card) : null);
-            if (FV && t) {
-              const f = el(`<a class="btn btn-sm" target="_blank" rel="noopener noreferrer"></a>`);
-              f.href = FV.url(t.carrier, t.flight, t.date, t.from);
-              f.innerHTML = `${esc(many ? `${code} · FlightView` : 'FlightView')} ${phIcon('arrow-right', 14)}`;
-              links.appendChild(f);
-            }
           });
           facts.appendChild(box);
         }
