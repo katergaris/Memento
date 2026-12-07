@@ -55,7 +55,7 @@
     },
     // Notifiche di una carta d'imbarco: il giorno prima e tre ore prima della
     // partenza; senza orario, la mattina del volo e la sera prima.
-    flightNotifications(card, now = Date.now()) {
+    flightNotifications(card, now = Date.now(), shownIds = new Set()) {
       const A = window.MementoAirlines;
       const bp = window.MementoBCBP && window.MementoBCBP.parse(card.number);
       const leg = bp && bp.legs[0];
@@ -70,18 +70,32 @@
       const seat = leg && leg.seat ? `${tr('card_flight_seat')} ${leg.seat}` : '';
       const extra = { type: 'card', id: card.id };
       const list = [];
-      const add = (when, title, body, tag) => {
-        if (isNaN(when) || when.getTime() <= now) return;
-        list.push({ id: notifyId(`volo:${card.id}:${tag}:${date}:${time}`), title, body, schedule: { at: when, allowWhileIdle: true }, extra });
+      // Fine del giorno del volo: dopo, la notifica fissa si toglie.
+      const [yy, mm, dd] = date.split('-').map(Number);
+      const until = new Date(yy, mm - 1, dd + 1).getTime();
+      const add = (when, title, body, tag, fixed = false, end = until) => {
+        const id = notifyId(`volo:${card.id}:${tag}:${date}:${time}`);
+        if (isNaN(when)) return;
+        // La notifica fissa, se il suo momento e' passato ma il volo no (carta
+        // salvata all'ultimo), compare subito; se e' gia' sullo schermo resta.
+        if (when.getTime() <= now) {
+          if (!fixed || now >= end || shownIds.has(id)) return;
+          when = new Date(now + 3000);
+        }
+        const n = { id, title, body, schedule: { at: when, allowWhileIdle: true }, extra: { ...extra, until } };
+        // Notifica fissa: resta in cima finche' il volo non e' passato e
+        // ogni tocco riapre la carta d'imbarco con il codice.
+        if (fixed) Object.assign(n, { ongoing: true, autoCancel: false });
+        list.push(n);
       };
       if (time) {
         const dep = at(date, time);
         add(new Date(dep.getTime() - 24 * 3600 * 1000), tr('card_flight_notify_tomorrow', { route }), [flight, time].join(' · '), 'giorno');
-        add(new Date(dep.getTime() - 3 * 3600 * 1000), tr('card_flight_notify_soon', { flight, time }), [route, seat].filter(Boolean).join(' · '), 'ore');
+        add(new Date(dep.getTime() - 3 * 3600 * 1000), tr('card_flight_notify_soon', { flight, time }), [route, seat].filter(Boolean).join(' · '), 'ore', true, dep.getTime());
       } else {
         const eve = at(date, '19:00'); eve.setDate(eve.getDate() - 1);
         add(eve, tr('card_flight_notify_tomorrow', { route }), flight, 'giorno');
-        add(at(date, '07:00'), tr('card_flight_notify_today', { route }), [flight, seat].filter(Boolean).join(' · '), 'ore');
+        add(at(date, '07:00'), tr('card_flight_notify_today', { route }), [flight, seat].filter(Boolean).join(' · '), 'ore', true);
       }
       return list;
     },
@@ -94,6 +108,15 @@
       try { cards = (await json(be, '/cards')).filter((c) => c.kind === 'volo'); } catch (_) { cards = null; }
       if (cards) Device.updateWidget(cards);
       if (!LN) return;
+      // Notifiche fisse di voli gia' passati (o di carte cancellate): via.
+      const shownIds = new Set();
+      try {
+        const live = new Set((cards || []).map((c) => String(c.id)));
+        const { notifications: shown } = await LN.getDeliveredNotifications();
+        (shown || []).forEach((n) => shownIds.add(n.id));
+        const stale = (shown || []).filter((n) => n.extra && n.extra.type === 'card' && (Number(n.extra.until) < Date.now() || (cards && !live.has(String(n.extra.id)))));
+        if (stale.length) await LN.removeDeliveredNotifications({ notifications: stale });
+      } catch (_) { /* elenco non disponibile */ }
       let flightsOk = false;
       if (s.flights && cards) { try { flightsOk = (await LN.checkPermissions()).display === 'granted'; } catch (_) { flightsOk = false; } }
       if (!s.on && !flightsOk) return;
@@ -117,7 +140,7 @@
           notifications.push({ id: notifyId(`${x.type}:${x.id}:${x.date}`), title, body: typeLabel[x.type] || '', schedule: { at: when, allowWhileIdle: true }, extra: { type: x.type, id: x.id } });
         });
       }
-      if (flightsOk) cards.forEach((c) => notifications.push(...Notify.flightNotifications(c)));
+      if (flightsOk) cards.forEach((c) => notifications.push(...Notify.flightNotifications(c, Date.now(), shownIds)));
       notifications.sort((a, b) => a.schedule.at - b.schedule.at);
       await Notify.clear();
       if (notifications.length) await LN.schedule({ notifications: notifications.slice(0, 60) });
@@ -150,11 +173,14 @@
       try { screen.orientation.unlock(); } catch (_) { /* niente */ }
       return Promise.resolve();
     },
-    // Prossimo volo sul widget (dal giorno prima fino alla fine del giorno
-    // del volo): tratta e orario, il tocco apre la carta d'imbarco.
+    // Prossimo volo sul widget: si manda appena c'e' (anche settimane prima)
+    // con l'intervallo in cui mostrarlo, dalla mezzanotte del giorno prima
+    // alla fine del giorno del volo; il widget si ridisegna da solo ogni mezz'ora,
+    // quindi compare anche se l'app non si apre. Testo con la data, non
+    // "domani": resterebbe vecchio.
     nextFlight(cards, now = new Date()) {
-      const A = window.MementoAirlines;
       const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      const lang = (window.MementoI18n && window.MementoI18n.getLang && window.MementoI18n.getLang()) === 'en' ? 'en-GB' : 'it-IT';
       let best = null;
       cards.forEach((c) => {
         const bp = window.MementoBCBP && window.MementoBCBP.parse(c.number);
@@ -163,14 +189,13 @@
         if (!date) return;
         const [y, m, d] = date.split('-').map(Number);
         const day = new Date(y, m - 1, d);
-        const diff = Math.round((day - today) / 86400000);
-        if (diff < 0 || diff > 1) return;
+        if (day < today) return;
         const sortKey = `${date} ${c.flight_time || '99:99'}`;
         if (best && best.sortKey <= sortKey) return;
         const route = leg ? `${leg.from} → ${bp.legs[bp.legs.length - 1].to}` : c.name;
-        const when = diff === 0 ? tr('rel_today') : tr('rel_tomorrow');
-        best = { sortKey, id: String(c.id), title: `✈ ${route}`, sub: [when, c.flight_time, leg ? `${leg.carrier} ${leg.flight}` : ''].filter(Boolean).join(' · '),
-          until: new Date(y, m - 1, d + 1).getTime(), color: (leg && A && A.airline(leg.carrier) || {}).bg || '' };
+        const label = day.toLocaleDateString(lang, { weekday: 'short', day: 'numeric', month: 'short' }).replace('.', '');
+        best = { sortKey, id: String(c.id), title: `✈ ${route}`, sub: [label, c.flight_time, leg ? `${leg.carrier} ${leg.flight}` : ''].filter(Boolean).join(' · '),
+          from: new Date(y, m - 1, d - 1).getTime(), until: new Date(y, m - 1, d + 1).getTime() };
       });
       return best;
     },
@@ -178,7 +203,7 @@
       const D = plugin('MementoDevice');
       if (!D) return;
       const f = Device.nextFlight(cards);
-      (f ? D.setWidgetFlight({ id: f.id, title: f.title, sub: f.sub, until: f.until, color: f.color }) : D.clearWidgetFlight()).catch(() => {});
+      (f ? D.setWidgetFlight({ id: f.id, title: f.title, sub: f.sub, from: f.from, until: f.until }) : D.clearWidgetFlight()).catch(() => {});
     },
   };
 

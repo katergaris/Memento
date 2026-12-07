@@ -31,16 +31,19 @@ public class MementoDevicePlugin extends Plugin {
         call.resolve();
     }
 
-    // Solo tratta, orario e id della carta: il resto dell'archivio resta
-    // nell'app. "until" = fine del giorno del volo (millisecondi).
+    // Solo tratta, data, orario e id della carta: il resto dell'archivio resta
+    // nell'app. Il widget mostra il volo tra "from" (mezzanotte del giorno
+    // prima) e "until" (fine del giorno del volo), in millisecondi.
     @PluginMethod
     public void setWidgetFlight(PluginCall call) {
         Context c = getContext();
+        Double from = call.getDouble("from", 0.0);
         Double until = call.getDouble("until", 0.0);
         c.getSharedPreferences(MementoWidget.PREFS, Context.MODE_PRIVATE).edit()
             .putString("flight_id", call.getString("id", ""))
             .putString("flight_title", call.getString("title", ""))
             .putString("flight_sub", call.getString("sub", ""))
+            .putLong("flight_from", from == null ? 0L : from.longValue())
             .putLong("flight_until", until == null ? 0L : until.longValue())
             .apply();
         MementoWidget.refresh(c);
@@ -52,7 +55,7 @@ public class MementoDevicePlugin extends Plugin {
         Context c = getContext();
         SharedPreferences p = c.getSharedPreferences(MementoWidget.PREFS, Context.MODE_PRIVATE);
         if (p.contains("flight_id")) {
-            p.edit().remove("flight_id").remove("flight_title").remove("flight_sub").remove("flight_until").apply();
+            p.edit().remove("flight_id").remove("flight_title").remove("flight_sub").remove("flight_from").remove("flight_until").apply();
             MementoWidget.refresh(c);
         }
         call.resolve();
