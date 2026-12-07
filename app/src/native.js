@@ -346,7 +346,13 @@
     async saveKey(engine, { allowSecure = true } = {}) {
       const NB = plugin('NativeBiometric');
       const raw = await engine.exportRawKey();
-      const plain = () => NB.setCredentials({ username: 'memento', password: raw, server: BIO_SERVER });
+      // Salvataggio controllato: su alcuni telefoni (Honor) la chiave si
+      // salva ma poi non si rilegge, e lo sblocco falliva senza dire nulla.
+      const plain = async () => {
+        await NB.setCredentials({ username: 'memento', password: raw, server: BIO_SERVER });
+        const back = await NB.getCredentials({ server: BIO_SERVER });
+        if (!back || back.password !== raw) throw new Error('readback');
+      };
       const errs = [];
       if (Bio.settings().mode !== 'secure') {
         try { await plain(); return 'plain'; } catch (e) { errs.push(e); }
@@ -379,6 +385,12 @@
       const mode = await Bio.saveKey(engine);
       setPref(BIO_KEY, { ...Bio.settings(), mode });
     },
+    // Annullata dall'utente o dal sistema: si resta sulla password senza avvisi.
+    isCancel: (e) => ['10', '11', '13', '15', '16', '17'].includes(String(e && e.code)),
+    readError(e) {
+      const detail = [e && e.code, e && e.message].filter(Boolean).join(' ');
+      return new Error(tr('bio_read_failed') + (detail ? ` (${detail})` : ''));
+    },
     async unlock(engine) {
       const NB = plugin('NativeBiometric');
       let cred;
@@ -388,11 +400,15 @@
           cred = await NB.getSecureCredentials({
             server: BIO_SERVER, title: 'Memento', subtitle: tr('bio_unlock_reason'), negativeButtonText: tr('btn_cancel'),
           });
-        } catch (_) { return false; }
+        } catch (e) {
+          if (Bio.isCancel(e)) return false;
+          throw Bio.readError(e);
+        }
       } else {
         if (!(await Bio.verify(tr('bio_unlock_reason')))) return false;
-        cred = await NB.getCredentials({ server: BIO_SERVER });
+        try { cred = await NB.getCredentials({ server: BIO_SERVER }); } catch (e) { throw Bio.readError(e); }
       }
+      if (!cred || !cred.password) throw Bio.readError(null);
       await engine.unlockWithKey(cred.password);
       return true;
     },
