@@ -173,7 +173,12 @@
         btn.type = 'button'; btn.className = 'btn btn-block'; btn.dataset.bioUnlock = '1';
         btn.textContent = tr('bio_unlock_btn');
         const tryUnlock = async () => {
-          try { if (await N.Bio.unlock(be)) { btn.remove(); afterChanges(this, be); onUnlocked(); } } catch (_) { /* resta la password */ }
+          // Se l'impronta e' riconosciuta ma la chiave non si legge, lo si dice
+          // (prima non succedeva nulla); resta comunque la password.
+          try { if (await N.Bio.unlock(be)) { btn.remove(); afterChanges(this, be); onUnlocked(); } } catch (e) {
+            const err = document.getElementById('auth-error');
+            if (err) { err.textContent = `${e.message}. ${tr('bio_read_hint')}`; err.classList.remove('hidden'); }
+          }
         };
         btn.addEventListener('click', tryUnlock);
         form.appendChild(btn);
