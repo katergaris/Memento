@@ -350,13 +350,30 @@ input:focus, textarea:focus, select:focus {
   .btn.btn-capture { display: none; }
   .view-host { padding: 4px 16px calc(var(--tabbar-h) + 44px + env(safe-area-inset-bottom, 0px)); }
 
-  /* Barra in basso flottante e scura */
+  /* Barra in basso flottante e scura: la riga resta ferma, sopra si apre la
+     parte con le altre sezioni (altezza --more-h, segue il dito). */
   .tabbar {
-    display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); align-items: center;
+    display: flex; flex-direction: column;
     position: fixed; left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); z-index: 90;
-    height: var(--tabbar-h); padding: 0 6px; border-radius: 24px;
+    padding: 0 6px; border-radius: 24px; touch-action: none;
     background: var(--block); box-shadow: 0 12px 30px -10px rgba(18, 19, 24, .55);
   }
+  .tabbar-row { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); align-items: center; height: var(--tabbar-h); flex: none; }
+  .tabbar-more { height: var(--more-h, 0px); overflow: hidden; flex: none; transition: height .26s cubic-bezier(.2, .9, .25, 1.02); }
+  .tabbar.dragging .tabbar-more { transition: none; }
+  .tabbar-more-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 20px 6px; padding: 22px 6px 12px; }
+  .tabbar-more .sheet-tile { opacity: 0; transition: opacity .18s ease; }
+  .tabbar.expanded .tabbar-more .sheet-tile, .tabbar.dragging .tabbar-more .sheet-tile { opacity: 1; }
+  .tabbar-grip {
+    position: absolute; top: 0; left: 50%; transform: translateX(-50%); z-index: 1;
+    width: 72px; height: 18px; padding: 0; border: none; background: none; cursor: pointer;
+  }
+  .tabbar-grip::before {
+    content: ''; position: absolute; top: 6px; left: 50%; width: 34px; height: 4px; margin-left: -17px;
+    border-radius: 2px; background: rgba(255, 255, 255, .28); transition: background .15s, width .15s;
+  }
+  .tabbar-grip.active::before { background: var(--coral); }
+  .tabbar-grip:focus-visible { outline: 2px solid var(--accent-soft); outline-offset: -2px; border-radius: 9px; }
   .tab {
     display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
     min-height: 52px; border: none; background: none; color: var(--ink-dim);
@@ -370,11 +387,12 @@ input:focus, textarea:focus, select:focus {
   }
   .tab-capture svg { width: 26px; height: 26px; stroke-width: 2.4; }
 
+  /* Velo dietro la barra aperta */
   .sections-sheet:not(.hidden) {
-    display: flex; align-items: flex-end; position: fixed; inset: 0; z-index: 89;
-    background: rgba(18, 19, 24, 0.4);
-    padding: 0 12px calc(var(--tabbar-h) + 22px + env(safe-area-inset-bottom, 0px));
+    display: block; position: fixed; inset: 0; z-index: 89;
+    background: rgba(18, 19, 24, 0.4); transition: opacity .22s ease;
   }
+  .sections-sheet.closing { opacity: 0; }
   /* Pannello "Altro": stesso blu notte della barra, simboli a tratto */
   .sheet-grid {
     width: 100%; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 22px 6px;
@@ -1426,14 +1444,8 @@ img.preview-media { object-fit: contain; background: #0a0a0a; }
 @keyframes sheet-up { from { opacity: 0; transform: translateY(28px) scale(.97); } to { opacity: 1; transform: none; } }
 @keyframes sheet-down { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(20px) scale(.98); } }
 @keyframes fade-out { from { opacity: 1; } to { opacity: 0; } }
-@media (max-width: 760px) {
-  .sections-sheet:not(.hidden) { animation: fade-in .2s ease both; }
-  .sections-sheet:not(.hidden) .sheet-grid { animation: sheet-up .26s cubic-bezier(.2, .9, .25, 1.05) both; transform-origin: 50% 100%; }
-  .sections-sheet.closing { animation: fade-out .17s ease both; }
-  .sections-sheet.closing .sheet-grid { animation: sheet-down .17s ease-in both; }
-}
 @media (prefers-reduced-motion: reduce) {
-  .sections-sheet:not(.hidden), .sections-sheet:not(.hidden) .sheet-grid, .sections-sheet.closing, .sections-sheet.closing .sheet-grid { animation-duration: 1ms; }
+  .tabbar-more, .tabbar-more .sheet-tile, .sections-sheet { transition-duration: 1ms !important; }
 }
 
 /* Numero della carta coperto, occhio per scoprirlo (angolo del logo:
