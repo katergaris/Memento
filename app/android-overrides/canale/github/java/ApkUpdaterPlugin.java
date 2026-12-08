@@ -43,7 +43,7 @@ public class ApkUpdaterPlugin extends Plugin {
     @PluginMethod
     public void downloadAndInstall(PluginCall call) {
         String url = call.getString("url");
-        if (url == null || !url.startsWith("https://github.com/katergaris/Memento/releases/download/")) {
+        if (url == null || !url.startsWith("https://github.com/perpetux/Memento/releases/download/")) {
             call.reject("indirizzo non valido");
             return;
         }

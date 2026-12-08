@@ -5,7 +5,7 @@ Spazio personale per idee, progetti, password, carte fedeltà, spese ricorrenti 
 - **sul tuo server**, dentro Docker (computer di casa, NAS, CasaOS): nessun dato lascia la tua macchina;
 - con l'**app Android**, collegata al server oppure con i dati **solo sul telefono**, cifrati, senza bisogno di un server.
 
-Gratuito e open source (licenza MIT). APK nelle **[Release](https://github.com/katergaris/Memento/releases)**.
+Gratuito e open source (licenza MIT). APK nelle **[Release](https://github.com/perpetux/Memento/releases)**.
 
 ## Come si presenta
 
@@ -113,7 +113,7 @@ docker compose up -d --build
 **Da terminale** (SSH o l'app "Terminale" di CasaOS): CasaOS è basato su Debian con Docker già installato, quindi vale la stessa procedura descritta in "Avvio rapido":
 
 ```bash
-git clone https://github.com/katergaris/Memento.git memento
+git clone https://github.com/perpetux/Memento.git memento
 cd memento
 ./setup.sh
 ```
@@ -153,7 +153,7 @@ Puoi anche **aggiungerlo alla schermata home** e usarlo come un'app, senza barra
 
 ## App Android
 
-L'APK si scarica dalle **[Release](https://github.com/katergaris/Memento/releases)** (Android 7 o successivo). All'apertura l'app controlla se c'è una versione nuova e propone di installarla.
+L'APK si scarica dalle **[Release](https://github.com/perpetux/Memento/releases)** (Android 7 o successivo). All'apertura l'app controlla se c'è una versione nuova e propone di installarla.
 
 Al primo avvio si sceglie come usarla:
 
