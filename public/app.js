@@ -721,15 +721,20 @@
   }
   function isHidden(view) { return hiddenViews().has(view); }
   function visibleSections() { const h = hiddenViews(); return SECTIONS.filter((s) => !h.has(s.view)); }
-  // Barra in basso del telefono: tre posti scelti dall'utente (oltre a + e
-  // Altro). Una sezione spenta lascia il posto alla prima libera.
+  // Barra in basso del telefono: quattro posti scelti dall'utente (oltre al
+  // +); le altre sezioni si aprono trascinando la barra verso l'alto. Una
+  // sezione spenta lascia il posto alla prima libera.
   const TAB_FAVS_KEY = 'memento-tab-favs';
-  const TAB_FAVS_DEFAULT = ['today', 'ideas', 'vault'];
+  const TAB_FAVS_DEFAULT = ['today', 'ideas', 'vault', 'reminders'];
+  const TAB_SLOTS = 4;
   const favCandidates = () => visibleSections().filter((s) => !NAV_SKIP.has(s.view)).map((s) => s.view);
   function tabFavs() {
     let saved;
     try { saved = JSON.parse(localStorage.getItem(TAB_FAVS_KEY) || 'null'); } catch (_) { saved = null; }
-    if (!Array.isArray(saved) || saved.length !== 3) saved = TAB_FAVS_DEFAULT;
+    if (!Array.isArray(saved) || saved.length < 3) saved = TAB_FAVS_DEFAULT;
+    // Prima c'erano tre posti piu' "Altro": il quarto si riempie da solo.
+    saved = saved.slice(0, TAB_SLOTS);
+    while (saved.length < TAB_SLOTS) saved.push(null);
     const ok = favCandidates();
     const out = [];
     saved.forEach((v) => { out.push(ok.includes(v) && !out.includes(v) ? v : null); });
@@ -781,10 +786,7 @@
         b.addEventListener('click', () => pickTabFav(i, paint));
         return b;
       };
-      prev.append(slot(0), slot(1), el(`<span class="tabbar-slot-plus">${phIcon('plus', 24)}</span>`), slot(2));
-      const more = el(`<span class="tabbar-slot tabbar-slot-fixed">${lineIcon('more')}<span></span></span>`);
-      more.querySelector('span').textContent = tr('tab_sections');
-      prev.appendChild(more);
+      prev.append(slot(0), slot(1), el(`<span class="tabbar-slot-plus">${phIcon('plus', 24)}</span>`), slot(2), slot(3));
       fitLabels(prev, '.tabbar-slot > span');
     };
     paint();
@@ -916,21 +918,19 @@
       (quiet ? sidebarSecondary : sidebarNav).appendChild(navLink(s, quiet ? 'nav-link-quiet' : ''));
     });
 
-    // Telefono: tre preferiti (Oggi, Note, Vault se non scelti), + (cattura),
-    // Altro (tutto il resto). Se Oggi non e' tra i preferiti, fuori da Oggi
-    // prende il posto del primo; gli altri due non si spostano.
+    // Telefono: quattro preferiti (Oggi, Note, Vault, Scadenze se non
+    // scelti) e il + (cattura) in una riga che non si muove; sopra, nascoste,
+    // le altre sezioni, che compaiono trascinando la barra verso l'alto (o
+    // toccando la maniglia). Se Oggi non e' tra i preferiti, fuori da Oggi
+    // prende il posto del primo; gli altri non si spostano.
     // La ricerca sta nell'intestazione (lente), non occupa un posto qui.
     tabbar.innerHTML = '';
+    tabbar.style.removeProperty('--more-h');
+    tabbar.classList.remove('expanded');
     const tab = (view, label) => {
       const a = el(`<a class="tab" href="#/${view}" data-view="${view}">${lineIcon(view)}<span></span></a>`);
       a.querySelector('span').textContent = label;
       return a;
-    };
-    const button = (cls, label, icon, onClick) => {
-      const b = el(`<button type="button" class="${cls}">${icon}${label ? '<span></span>' : ''}</button>`);
-      if (label) b.querySelector('span').textContent = label;
-      b.addEventListener('click', onClick);
-      return b;
     };
     const favs = tabFavs();
     const shown = favs.map((view, slot) => ({ view, slot }));
@@ -938,7 +938,8 @@
       shown[0] = { view: 'today', slot: null };
     }
     const shownViews = shown.map((x) => x.view);
-    // Pressione lunga su un posto: scegli cosa metterci.
+    // Pressione lunga su un posto: scegli cosa metterci. Un trascinamento
+    // della barra la annulla (tab._cancel).
     const favTab = (k) => {
       const { view, slot: i } = shown[k];
       const a = view ? tab(view, VIEW_LABELS[view]) : el('<span class="tab"></span>');
@@ -946,55 +947,115 @@
       let timer = null;
       let fired = false;
       const cancel = () => { clearTimeout(timer); timer = null; };
+      a._cancel = cancel;
       a.addEventListener('pointerdown', () => { fired = false; timer = setTimeout(() => { fired = true; haptic(); pickTabFav(i); }, 550); });
       ['pointerup', 'pointerleave', 'pointercancel'].forEach((ev) => a.addEventListener(ev, cancel));
       a.addEventListener('click', (e) => { if (fired) { e.preventDefault(); fired = false; } });
       a.addEventListener('contextmenu', (e) => e.preventDefault());
       return a;
     };
-    tabbar.appendChild(favTab(0));
-    tabbar.appendChild(favTab(1));
-    const capture = button('tab-capture', '', phIcon('plus', 18), () => {
+
+    const grip = el(`<button type="button" class="tabbar-grip" aria-expanded="false"></button>`);
+    grip.setAttribute('aria-label', tr('tab_sections'));
+    grip.addEventListener('click', () => { if (tabbar.classList.contains('expanded')) closeSectionsSheet(); else openSectionsSheet(); });
+    const more = el('<div class="tabbar-more"><div class="tabbar-more-grid"></div></div>');
+    const grid = more.firstChild;
+    // Solo cio' che non e' gia' nella riga.
+    visibleSections().filter((s) => !NAV_SKIP.has(s.view) && !shownViews.includes(s.view)).forEach((s) => {
+      const t = el(`<a class="sheet-tile" href="#/${s.view}" data-view="${s.view}" tabindex="-1">${lineIcon(s.view, 30)}<span></span></a>`);
+      t.querySelector('span').textContent = s.label;
+      grid.appendChild(t);
+    });
+    const row = el('<div class="tabbar-row"></div>');
+    row.appendChild(favTab(0));
+    row.appendChild(favTab(1));
+    const capture = el(`<button type="button" class="tab-capture">${phIcon('plus', 18)}</button>`);
+    capture.addEventListener('click', () => {
       closeSectionsSheet();
       if (!quickCaptureEl.classList.contains('hidden')) { closeQuickCapture(); return; }
       if (!newInCurrentView()) openQuickCapture();
     });
     capture.setAttribute('aria-label', tr('title_quick_capture'));
-    tabbar.appendChild(capture);
-    tabbar.appendChild(favTab(2));
-    const more = button('tab', tr('tab_sections'), lineIcon('more'), () => {
-      if (sectionsSheet.classList.contains('hidden') || sectionsSheet.classList.contains('closing')) openSectionsSheet(); else closeSectionsSheet();
-    });
-    more.setAttribute('aria-haspopup', 'dialog');
-    tabbar.appendChild(more);
-    fitLabels(tabbar, '.tab > span');
-
-    // Foglio "Sezioni" del telefono: tutte le sezioni come tessere grandi.
-    sectionsSheet.innerHTML = '';
-    const grid = el('<div class="sheet-grid"></div>');
-    // Solo cio' che non e' gia' nella barra.
-    visibleSections().filter((s) => !NAV_SKIP.has(s.view) && !shownViews.includes(s.view)).forEach((s) => {
-      const a = el(`<a class="sheet-tile" href="#/${s.view}" data-view="${s.view}">${lineIcon(s.view, 30)}<span></span></a>`);
-      a.querySelector('span').textContent = s.label;
-      grid.appendChild(a);
-    });
-    sectionsSheet.appendChild(grid);
+    row.appendChild(capture);
+    row.appendChild(favTab(2));
+    row.appendChild(favTab(3));
+    if (!grid.children.length) grip.classList.add('hidden');
+    tabbar.append(grip, more, row);
+    fitLabels(row, '.tab > span');
   }
 
-  // Apertura e chiusura con movimento (il pannello sale dalla barra).
+  // Barra che si allunga verso l'alto: l'altezza della parte nascosta
+  // (--more-h) segue il dito, al rilascio si apre o si chiude (anche con un
+  // colpo veloce). Il velo dietro (sectionsSheet) si scurisce insieme.
   let sheetTimer = null;
-  function openSectionsSheet() {
+  const moreFull = () => { const g = tabbar.querySelector('.tabbar-more-grid'); return g ? g.scrollHeight : 0; };
+  function setExpanded(open) {
     clearTimeout(sheetTimer);
-    sectionsSheet.classList.remove('hidden', 'closing');
+    sectionsSheet.style.opacity = '';
+    tabbar.classList.toggle('expanded', open);
+    tabbar.style.setProperty('--more-h', `${open ? moreFull() : 0}px`);
+    const grip = tabbar.querySelector('.tabbar-grip');
+    if (grip) grip.setAttribute('aria-expanded', String(open));
+    tabbar.querySelectorAll('.sheet-tile').forEach((t) => { t.tabIndex = open ? 0 : -1; });
+    if (open) sectionsSheet.classList.remove('hidden', 'closing');
+    else if (!sectionsSheet.classList.contains('hidden')) {
+      sectionsSheet.classList.add('closing');
+      sheetTimer = setTimeout(() => sectionsSheet.classList.add('hidden'), 220);
+    }
   }
+  function openSectionsSheet() { if (moreFull()) setExpanded(true); }
   function closeSectionsSheet() {
-    const wasOpen = !sectionsSheet.classList.contains('hidden') && !sectionsSheet.classList.contains('closing');
-    if (!wasOpen) return false;
-    sectionsSheet.classList.add('closing');
-    sheetTimer = setTimeout(() => sectionsSheet.classList.add('hidden'), 170);
-    return true;
+    const wasOpen = tabbar.classList.contains('expanded');
+    if (wasOpen) setExpanded(false);
+    return wasOpen;
   }
   sectionsSheet.addEventListener('click', (e) => { if (e.target === sectionsSheet) closeSectionsSheet(); });
+
+  (function tabbarDrag() {
+    let d = null;
+    let eatClick = false;
+    tabbar.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      const full = moreFull();
+      if (!full) return;
+      d = { id: e.pointerId, x0: e.clientX, y0: e.clientY, full, start: tabbar.classList.contains('expanded') ? full : 0, h: 0, active: false, lastY: e.clientY, lastT: e.timeStamp, v: 0 };
+      d.h = d.start;
+    });
+    tabbar.addEventListener('pointermove', (e) => {
+      if (!d || e.pointerId !== d.id) return;
+      const dy = d.y0 - e.clientY;
+      if (!d.active) {
+        if (Math.abs(dy) < 10 || Math.abs(dy) < Math.abs(e.clientX - d.x0)) return;
+        d.active = true;
+        tabbar.classList.add('dragging');
+        try { tabbar.setPointerCapture(e.pointerId); } catch (_) { /* gia' rilasciato */ }
+        tabbar.querySelectorAll('.tab').forEach((t) => t._cancel && t._cancel());
+        clearTimeout(sheetTimer);
+        sectionsSheet.classList.remove('hidden', 'closing');
+      }
+      d.h = Math.max(0, Math.min(d.full, d.start + dy));
+      tabbar.style.setProperty('--more-h', `${d.h}px`);
+      sectionsSheet.style.opacity = String(d.h / d.full);
+      const dt = e.timeStamp - d.lastT;
+      if (dt > 0) d.v = (d.lastY - e.clientY) / dt;
+      d.lastY = e.clientY; d.lastT = e.timeStamp;
+    });
+    const end = (e) => {
+      if (!d || e.pointerId !== d.id) return;
+      const g = d; d = null;
+      if (!g.active) return;
+      tabbar.classList.remove('dragging');
+      eatClick = true;
+      setTimeout(() => { eatClick = false; }, 350);
+      const open = g.v > 0.45 ? true : g.v < -0.45 ? false : g.h > g.full / 2;
+      if (open !== (g.start > 0)) haptic();
+      setExpanded(open);
+    };
+    tabbar.addEventListener('pointerup', end);
+    tabbar.addEventListener('pointercancel', end);
+    // Il dito che ha trascinato non deve anche aprire la sezione sotto.
+    tabbar.addEventListener('click', (e) => { if (eatClick) { e.preventDefault(); e.stopPropagation(); eatClick = false; } }, true);
+  })();
 
   function markActiveNav(view) {
     document.querySelectorAll('.nav-link[data-view], .tab[data-view], .sheet-tile[data-view]').forEach((n) => {
@@ -1002,9 +1063,9 @@
       n.classList.toggle('active', on);
       if (on) n.setAttribute('aria-current', 'page'); else n.removeAttribute('aria-current');
     });
-    // Una sezione che non ha un posto nella barra in basso accende "Altro".
-    const more = tabbar.querySelector('button.tab');
-    if (more) more.classList.toggle('active', !tabbar.querySelector(`.tab[data-view="${view}"]`));
+    // Una sezione che non ha un posto nella riga in basso accende la maniglia.
+    const grip = tabbar.querySelector('.tabbar-grip');
+    if (grip) grip.classList.toggle('active', !tabbar.querySelector(`.tabbar-row .tab[data-view="${view}"]`));
   }
 
   function updateHeaderDate() {
