@@ -4,7 +4,7 @@
 name: mindkeep
 services:
   mindkeep:
-    image: ghcr.io/katergaris/memento:latest
+    image: ghcr.io/perpetux/memento:latest
     container_name: memento
     restart: unless-stopped
     ports:
@@ -49,8 +49,8 @@ x-casaos:
     - amd64
     - arm64
   main: mindkeep
-  author: katergaris
-  developer: katergaris
+  author: perpetux
+  developer: perpetux
   category: Productivity
   title:
     en_US: Memento
@@ -61,10 +61,10 @@ x-casaos:
   description:
     en_US: "Memento is a self-hosted personal space for ideas, projects, an encrypted password vault, accounts and documents, linked together by dossiers. No data leaves your server. On first access it asks you to create your own username and password; no configuration required."
     it_IT: "Memento e' uno spazio personale self-hosted per idee, progetti, un vault password cifrato, account e documenti, collegati tra loro dai fascicoli. Nessun dato lascia il tuo server. Al primo accesso chiede di creare username e password: nessuna configurazione richiesta."
-  icon: https://raw.githubusercontent.com/katergaris/MindKeep/main/public/icon.svg
-  thumbnail: https://raw.githubusercontent.com/katergaris/MindKeep/main/public/icon-512.png
+  icon: https://raw.githubusercontent.com/perpetux/MindKeep/main/public/icon.svg
+  thumbnail: https://raw.githubusercontent.com/perpetux/MindKeep/main/public/icon-512.png
   index: /
   port_map: "3030"
-  website: "https://github.com/katergaris/MindKeep"
-  repo: "https://github.com/katergaris/MindKeep"
-  support: "https://github.com/katergaris/MindKeep/issues"
+  website: "https://github.com/perpetux/MindKeep"
+  repo: "https://github.com/perpetux/MindKeep"
+  support: "https://github.com/perpetux/MindKeep/issues"

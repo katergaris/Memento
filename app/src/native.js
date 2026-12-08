@@ -657,7 +657,7 @@
   // release "app-v*" di GitHub; se c'e' di meglio propone di installarla.
   // ==================================================================
   const UPDATE_KEY = 'memento-update';
-  const RELEASES = 'https://api.github.com/repos/katergaris/Memento/releases?per_page=20';
+  const RELEASES = 'https://api.github.com/repos/perpetux/Memento/releases?per_page=20';
   const cmpVer = (a, b) => {
     const pa = String(a).split(/[.-]/).map((x) => parseInt(x, 10) || 0);
     const pb = String(b).split(/[.-]/).map((x) => parseInt(x, 10) || 0);
