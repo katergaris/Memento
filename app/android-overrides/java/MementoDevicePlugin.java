@@ -4,6 +4,8 @@ import android.app.Activity;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.content.pm.ActivityInfo;
+import android.security.keystore.KeyGenParameterSpec;
+import android.security.keystore.KeyProperties;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Base64;
@@ -16,6 +18,12 @@ import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import java.io.File;
 import java.io.FileOutputStream;
+import java.nio.charset.StandardCharsets;
+import java.security.KeyStore;
+import javax.crypto.Cipher;
+import javax.crypto.KeyGenerator;
+import javax.crypto.SecretKey;
+import javax.crypto.spec.GCMParameterSpec;
 import org.json.JSONArray;
 
 // Funzioni del telefono che i plugin di npm non danno: schermo bloccato in
@@ -144,5 +152,83 @@ public class MementoDevicePlugin extends Plugin {
             w.loadUrl(url);
             h.postDelayed(poll[0], 2000);
         });
+    }
+
+    // ---------------- Chiave per lo sblocco con l'impronta ----------------
+    // Ripiego per i telefoni su cui il plugin dell'impronta non salva o non
+    // rilegge la chiave (Honor): chiave AES del portachiavi di Android nella
+    // configurazione piu' compatibile (niente StrongBox, niente "solo a
+    // telefono sbloccato", niente legame con l'impronta, che l'app chiede a
+    // parte prima di leggere). Il valore cifrato sta nelle preferenze dell'app.
+    private static final String BIO_ALIAS = "memento-bio-key";
+    private static final String BIO_PREFS = "memento-bio-key";
+
+    private SecretKey bioKey(boolean nuova) throws Exception {
+        KeyStore ks = KeyStore.getInstance("AndroidKeyStore");
+        ks.load(null);
+        if (nuova) ks.deleteEntry(BIO_ALIAS);
+        if (ks.containsAlias(BIO_ALIAS)) return ((KeyStore.SecretKeyEntry) ks.getEntry(BIO_ALIAS, null)).getSecretKey();
+        KeyGenerator kg = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore");
+        kg.init(new KeyGenParameterSpec.Builder(BIO_ALIAS, KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setKeySize(256)
+                .build());
+        return kg.generateKey();
+    }
+
+    private static String bioErr(Exception e) {
+        return e.getClass().getSimpleName() + (e.getMessage() != null ? ": " + e.getMessage() : "");
+    }
+
+    @PluginMethod
+    public void bioKeySave(PluginCall call) {
+        String value = call.getString("value", "");
+        try {
+            Cipher c = Cipher.getInstance("AES/GCM/NoPadding");
+            c.init(Cipher.ENCRYPT_MODE, bioKey(true));
+            byte[] iv = c.getIV();
+            byte[] ct = c.doFinal(value.getBytes(StandardCharsets.UTF_8));
+            byte[] all = new byte[iv.length + ct.length];
+            System.arraycopy(iv, 0, all, 0, iv.length);
+            System.arraycopy(ct, 0, all, iv.length, ct.length);
+            getContext().getSharedPreferences(BIO_PREFS, Context.MODE_PRIVATE).edit()
+                    .putString("v", Base64.encodeToString(all, Base64.NO_WRAP))
+                    .putInt("iv", iv.length)
+                    .commit();
+            call.resolve();
+        } catch (Exception e) {
+            call.reject(bioErr(e));
+        }
+    }
+
+    @PluginMethod
+    public void bioKeyLoad(PluginCall call) {
+        try {
+            SharedPreferences sp = getContext().getSharedPreferences(BIO_PREFS, Context.MODE_PRIVATE);
+            String v = sp.getString("v", null);
+            if (v == null) { call.reject("nessuna chiave salvata"); return; }
+            byte[] all = Base64.decode(v, Base64.NO_WRAP);
+            int ivLen = sp.getInt("iv", 12);
+            Cipher c = Cipher.getInstance("AES/GCM/NoPadding");
+            c.init(Cipher.DECRYPT_MODE, bioKey(false), new GCMParameterSpec(128, all, 0, ivLen));
+            byte[] pt = c.doFinal(all, ivLen, all.length - ivLen);
+            JSObject r = new JSObject();
+            r.put("value", new String(pt, StandardCharsets.UTF_8));
+            call.resolve(r);
+        } catch (Exception e) {
+            call.reject(bioErr(e));
+        }
+    }
+
+    @PluginMethod
+    public void bioKeyDelete(PluginCall call) {
+        try {
+            KeyStore ks = KeyStore.getInstance("AndroidKeyStore");
+            ks.load(null);
+            ks.deleteEntry(BIO_ALIAS);
+        } catch (Exception ignored) { /* gia' assente */ }
+        getContext().getSharedPreferences(BIO_PREFS, Context.MODE_PRIVATE).edit().clear().commit();
+        call.resolve();
     }
 }

@@ -354,12 +354,28 @@
         if (!back || back.password !== raw) throw new Error('readback');
       };
       const errs = [];
-      if (Bio.settings().mode !== 'secure') {
+      // Modo "device": chiave del plugin di Memento (MementoDevicePlugin),
+      // senza StrongBox e senza vincoli, con controllo di rilettura.
+      const D = plugin('MementoDevice');
+      const device = async () => {
+        await D.bioKeySave({ value: raw });
+        const back = await D.bioKeyLoad();
+        if (!back || back.value !== raw) throw new Error('readback');
+      };
+      // Ordine: modo "device" (il piu' compatibile), poi la chiave del
+      // plugin, poi quella legata all'impronta. Una chiave gia' attiva in un
+      // modo (refreshKey dopo il cambio password) resta in quel modo; i
+      // vecchi sblocchi senza "mode" sono del plugin (Xiaomi di Salvo).
+      const mode = Bio.settings().unlock ? (Bio.settings().mode || 'plain') : '';
+      if (D && D.bioKeySave && (!mode || mode === 'device')) {
+        try { await device(); return 'device'; } catch (e) { errs.push(e); }
+      }
+      if (!mode || mode === 'plain') {
         try { await plain(); return 'plain'; } catch (e) { errs.push(e); }
         try { await NB.deleteCredentials({ server: BIO_SERVER }); } catch (_) { /* gia' assente */ }
         try { await plain(); return 'plain'; } catch (e) { errs.push(e); }
       }
-      if (allowSecure) {
+      if (allowSecure && (!mode || mode === 'secure')) {
         try {
           await NB.setCredentials({
             username: 'memento', password: raw, server: BIO_SERVER, accessControl: 2,
@@ -378,6 +394,7 @@
     },
     async disableUnlock() {
       try { await plugin('NativeBiometric').deleteCredentials({ server: BIO_SERVER }); } catch (_) { /* gia' assente */ }
+      try { await plugin('MementoDevice').bioKeyDelete(); } catch (_) { /* assente o gia' tolta */ }
       setPref(BIO_KEY, { ...Bio.settings(), unlock: false, mode: undefined });
     },
     async refreshKey(engine) {
@@ -404,6 +421,9 @@
           if (Bio.isCancel(e)) return false;
           throw Bio.readError(e);
         }
+      } else if (Bio.settings().mode === 'device') {
+        if (!(await Bio.verify(tr('bio_unlock_reason')))) return false;
+        try { cred = { password: (await plugin('MementoDevice').bioKeyLoad()).value }; } catch (e) { throw Bio.readError(e); }
       } else {
         if (!(await Bio.verify(tr('bio_unlock_reason')))) return false;
         try { cred = await NB.getCredentials({ server: BIO_SERVER }); } catch (e) { throw Bio.readError(e); }
