@@ -50,6 +50,21 @@ if (!m.includes('android:scheme="memento"')) {
             </intent-filter>
             <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />`);
 }
+// "Condividi -> Memento" dalle altre app (ShareReceiverPlugin): testo, link,
+// foto e file di qualunque tipo, uno o piu'.
+if (!m.includes('android.intent.action.SEND"')) {
+  m = m.replace(/(<activity[^>]*\.MainActivity[\s\S]*?<\/intent-filter>)/, `$1
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="*/*" />
+            </intent-filter>`);
+}
 // widget: Oggi (MementoWidget, nome storico), Note, Impegni e il servizio
 // che riempie gli elenchi di Note e Impegni.
 const widgets = [

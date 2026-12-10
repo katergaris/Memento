@@ -13,6 +13,7 @@ public class MainActivity extends BridgeActivity {
         // Plugin dell'app (non da npm): vanno registrati prima di super.onCreate.
         registerPlugin(ApkUpdaterPlugin.class);
         registerPlugin(MementoDevicePlugin.class);
+        registerPlugin(ShareReceiverPlugin.class);
         super.onCreate(savedInstanceState);
     }
 }
