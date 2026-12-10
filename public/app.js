@@ -181,6 +181,18 @@
   }
 
   // Avviso in basso; con action mostra un tasto (es. "Annulla").
+  // Password e codici: nell'app Android copia "sensibile" (non compare
+  // nell'anteprima degli appunti) che si svuota dopo i secondi scelti nelle
+  // Impostazioni (memento-clip-clear, 0 = mai; predefinito 60). Nel browser
+  // copia normale.
+  const CLIP_KEY = 'memento-clip-clear';
+  function clipSeconds() { const v = localStorage.getItem(CLIP_KEY); return v == null ? 60 : Number(v) || 0; }
+  async function copySecret(text) {
+    const D = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.MementoDevice;
+    if (D && D.copySecret && window.MementoNative) { await D.copySecret({ text: String(text), clearAfter: clipSeconds() }); return; }
+    await navigator.clipboard.writeText(String(text));
+  }
+
   function toast(msg, { action, onAction, duration } = {}) {
     document.querySelectorAll('.toast').forEach((t) => t.remove());
     const box = document.createElement('div');
@@ -3932,7 +3944,7 @@
     }
     async function copyText(text) {
       try {
-        await navigator.clipboard.writeText(text);
+        await copySecret(text);
         toast(tr('toast_copied'));
       } catch (_) {
         toast(tr('err_copy_failed'));
@@ -5770,7 +5782,7 @@
     const copy = el(`<button type="button" class="btn btn-ghost">${esc(tr('btn_copy_all'))}</button>`);
     copy.addEventListener('click', async () => {
       try {
-        await navigator.clipboard.writeText(codes.join('\n'));
+        await copySecret(codes.join('\n'));
         toast(tr('toast_codes_copied'));
       } catch (e) {
         toast(tr('toast_copy_failed'));
@@ -6287,7 +6299,7 @@
                 try {
                   let full;
                   try { full = await api(`/vault/${r.id}/reveal`); } catch (err) { if (!(err.data && err.data.webauthnRequired)) throw err; full = await revealWithFingerprint(r.id); }
-                  await navigator.clipboard.writeText(full.password || ''); haptic(); toast(tr('toast_copied'));
+                  await copySecret(full.password || ''); haptic(); toast(tr('toast_copied'));
                 } catch (err) { toast(err.message); }
               });
               item.appendChild(copy);
@@ -6480,7 +6492,7 @@
   const openItem = (type, id) => (type === 'idea' ? openNoteById(id) : render(UI_TYPE_VIEW[type] || 'today', { highlight: id }));
   const newReminder = () => render('reminders').then(() => { const b = document.getElementById('new-reminder'); if (b) b.click(); });
 
-  window.MementoUI = { setRow, setRows, receiveShared, icon: phIcon, cardCodePng, newNote, openNote: openNoteById, openItem, newReminder, receive: () => receiveFlow(), openTransferFile: () => openTransferFileFlow(), logoutBlock, el, esc, tr, toast, openModal, closeModal, render, sectionsBlock, totpBlock, loadScript, askConfirm, askValue, haptic, themeBlock, openQuickCapture, showQr, scanCode, isReady: () => !appRoot.classList.contains('hidden') };
+  window.MementoUI = { setRow, setRows, receiveShared, clipSeconds, CLIP_KEY, icon: phIcon, cardCodePng, newNote, openNote: openNoteById, openItem, newReminder, receive: () => receiveFlow(), openTransferFile: () => openTransferFileFlow(), logoutBlock, el, esc, tr, toast, openModal, closeModal, render, sectionsBlock, totpBlock, loadScript, askConfirm, askValue, haptic, themeBlock, openQuickCapture, showQr, scanCode, isReady: () => !appRoot.classList.contains('hidden') };
 
   // Molti handler fanno "await api(...)" senza try/catch: senza questa rete di
   // sicurezza un errore restava solo in console e per l'utente non succedeva nulla.

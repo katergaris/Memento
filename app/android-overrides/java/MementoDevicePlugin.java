@@ -49,6 +49,66 @@ public class MementoDevicePlugin extends Plugin {
         call.resolve();
     }
 
+    // Schermo protetto: niente screenshot, registrazione dello schermo e
+    // anteprima nell'elenco delle app recenti (FLAG_SECURE).
+    @PluginMethod
+    public void setSecure(PluginCall call) {
+        boolean on = Boolean.TRUE.equals(call.getBoolean("on", false));
+        Activity a = getActivity();
+        if (a != null) a.runOnUiThread(() -> {
+            if (on) a.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
+            else a.getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
+        });
+        call.resolve();
+    }
+
+    // Copia "sensibile" (password, codici): Android 13+ non la mostra
+    // nell'anteprima degli appunti; dopo clearAfter secondi (0 = mai) gli
+    // appunti si svuotano, se contengono ancora quel testo o se non si possono
+    // leggere (app in secondo piano su Android 10+).
+    private static final Handler CLIP = new Handler(Looper.getMainLooper());
+    private static Runnable clipClear = null;
+
+    @PluginMethod
+    public void copySecret(PluginCall call) {
+        String text = call.getString("text", "");
+        int after = call.getInt("clearAfter", 0);
+        Activity a = getActivity();
+        if (a == null) { call.reject("no activity"); return; }
+        a.runOnUiThread(() -> {
+            try {
+                android.content.ClipboardManager cm = (android.content.ClipboardManager) a.getSystemService(Context.CLIPBOARD_SERVICE);
+                android.content.ClipData clip = android.content.ClipData.newPlainText("Memento", text);
+                android.os.PersistableBundle extras = new android.os.PersistableBundle();
+                extras.putBoolean("android.content.extra.IS_SENSITIVE", true);
+                clip.getDescription().setExtras(extras);
+                cm.setPrimaryClip(clip);
+                if (clipClear != null) CLIP.removeCallbacks(clipClear);
+                clipClear = null;
+                if (after > 0) {
+                    final Context app = a.getApplicationContext();
+                    clipClear = () -> {
+                        try {
+                            android.content.ClipboardManager c2 = (android.content.ClipboardManager) app.getSystemService(Context.CLIPBOARD_SERVICE);
+                            android.content.ClipData now = c2.getPrimaryClip();
+                            boolean ours = now == null || now.getItemCount() == 0
+                                || (now.getItemAt(0).getText() != null && text.contentEquals(now.getItemAt(0).getText()));
+                            if (!ours) return;
+                            if (android.os.Build.VERSION.SDK_INT >= 28) c2.clearPrimaryClip();
+                            else c2.setPrimaryClip(android.content.ClipData.newPlainText("", ""));
+                        } catch (Exception ignored) {
+                            // appunti non disponibili: niente da svuotare
+                        }
+                    };
+                    CLIP.postDelayed(clipClear, after * 1000L);
+                }
+                call.resolve();
+            } catch (Exception e) {
+                call.reject(e.getMessage());
+            }
+        });
+    }
+
     // Prossimo volo per il widget Oggi: tratta, data, orario, posto, id della
     // carta, indirizzi per lo stato del volo e le indicazioni, e l'immagine del
     // codice della carta d'imbarco (PNG in base64, salvata nei file privati
