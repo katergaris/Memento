@@ -746,20 +746,23 @@
       show();
     },
     // Blocco nelle Impostazioni: versione installata e controllo a mano.
+    // Riga nelle Impostazioni: controllo a mano (la versione installata e'
+    // nella riga Versione).
     block(ui) {
-      const b = ui.el(`<div class="section-block"><h3>${esc(tr('update_section'))}</h3><p class="card-sub" data-ver></p>
-        <div class="card-actions" style="padding-top:10px"><button type="button" class="btn" data-check>${esc(tr('update_check'))}</button></div></div>`);
-      Update.current().then((v) => { b.querySelector('[data-ver]').textContent = tr('update_installed', { v: v || '?' }); });
-      const btn = b.querySelector('[data-check]');
-      btn.addEventListener('click', async () => {
-        btn.disabled = true;
-        try {
-          const rel = await Update.check();
-          if (rel) Update.offer(ui, rel); else ui.toast(tr('update_none'));
-        } catch (e) { ui.toast(e.message); }
-        btn.disabled = false;
+      let busy = false;
+      const row = ui.setRow({
+        icon: 'arrows-clockwise', label: tr('update_check'),
+        onClick: async () => {
+          if (busy) return;
+          busy = true; row.classList.add('is-busy');
+          try {
+            const rel = await Update.check();
+            if (rel) Update.offer(ui, rel); else ui.toast(tr('update_none'));
+          } catch (e) { ui.toast(e.message); }
+          busy = false; row.classList.remove('is-busy');
+        },
       });
-      return b;
+      return row;
     },
   };
 
@@ -884,25 +887,18 @@
       const kofi = /^https:\/\/ko-fi\.com\/[^/]+$/.test(CONFIG.kofi || '') ? CONFIG.kofi : '';
       const D = plugin('Donazioni');
       if (CANALE === 'play' ? !D : !kofi) return null;
-      const icon = (n) => (ui.icon ? ui.icon(n, 22) : '');
-      const b = ui.el(`<div class="section-block"><h3>${ui.esc(tr('tip_title'))}</h3></div>`);
-      if (CANALE === 'github') {
-        const a = ui.el(`<a class="tip-row" target="_blank" rel="noopener">${icon('heart')}<span class="tip-label">Ko-fi</span></a>`);
-        a.href = kofi;
-        b.appendChild(a);
-        return b;
-      }
-      const rows = TIPS.map(([id, label, ic]) => {
-        const r = ui.el(`<button type="button" class="tip-row" disabled>${icon(ic)}<span class="tip-label"></span><span class="tip-price"></span></button>`);
-        r.querySelector('.tip-label').textContent = tr(label);
-        r.addEventListener('click', () => D.compra({ id }).catch(() => ui.toast(tr('tip_unavailable'))));
-        b.appendChild(r);
-        return [id, r];
-      });
+      // Righe come in Sintonia: Ko-fi (GitHub) o le due mance col prezzo di Play.
+      if (CANALE === 'github') return ui.setRow({ icon: 'heart', label: 'Ko-fi', href: kofi });
+      const rows = TIPS.map(([id, label, ic]) => [id, ui.setRow({
+        icon: ic, label: tr(label), disabled: true,
+        onClick: () => D.compra({ id }).catch(() => ui.toast(tr('tip_unavailable'))),
+      })]);
+      const b = ui.setRows(...rows.map((x) => x[1]));
       const paint = () => rows.forEach(([id, r]) => {
         const p = Tips.prices && Tips.prices[id];
-        r.querySelector('.tip-price').textContent = p || '';
+        r.setValue(p || '');
         r.disabled = !p;
+        r.classList.toggle('is-off', !p);
       });
       if (Tips.prices) paint();
       else {

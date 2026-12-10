@@ -135,7 +135,7 @@
       async extendSettings(G, ui) {
         G.notify.push(notifyBlock(ui, this));
         G.security.push(await bioBlock(ui, null));
-        appGroup(G, ui, tr('app_mode_server_on', { url: root }));
+        appGroup(G, ui, root.replace(/^https?:\/\//, ''));
       },
     };
   }
@@ -201,42 +201,46 @@
       // la disegna showSettings di app.js.
       async renderSettings(G, ui) {
         const counts = be.counts();
-        const data = ui.el(`<div class="section-block"><h3>${esc(tr('local_data_title'))}</h3>
-          <p class="card-sub">${esc(tr('local_data_counts', { notes: counts.ideas, vault: counts.vault, docs: counts.documents }))}</p>
-          <div class="card-actions" style="padding-top:10px">
-            <button type="button" class="btn btn-primary" data-export>${esc(tr('local_export'))}</button>
-            <button type="button" class="btn" data-import>${esc(tr('local_import'))}</button>
-          </div></div>`);
-        data.querySelector('[data-export]').addEventListener('click', () => exportFlow().catch((e) => ui.toast(e.message)));
-        data.querySelector('[data-import]').addEventListener('click', () => importFlow(ui).catch((e) => ui.toast(e.message)));
-        G.data.push(data);
+        G.data.push(
+          ui.setRow({ icon: 'database', label: tr('set_archive'), sub: tr('local_data_counts', { notes: counts.ideas, vault: counts.vault, docs: counts.documents }) }),
+          ui.setRow({ icon: 'upload-simple', label: tr('local_export'), sub: '.memento', onClick: () => exportFlow().catch((e) => ui.toast(e.message)) }),
+          ui.setRow({ icon: 'tray-arrow-down', label: tr('local_import'), onClick: () => importFlow(ui).catch((e) => ui.toast(e.message)) }),
+        );
 
         // Ricevere da un altro telefono: ogni elemento va nella sua sezione.
-        const recv = ui.el(`<div class="section-block"><h3>${esc(tr('local_receive_title'))}</h3>
-          <div class="card-actions" style="padding-top:4px"><button type="button" class="btn btn-primary" data-receive>${esc(tr('qr_receive'))}</button><button type="button" class="btn" data-open-file>${esc(tr('transfer_open_file_btn'))}</button></div></div>`);
-        recv.querySelector('[data-receive]').addEventListener('click', () => ui.receive());
-        recv.querySelector('[data-open-file]').addEventListener('click', () => ui.openTransferFile());
-        G.share.push(recv);
+        G.share.push(
+          ui.setRow({ icon: 'qr-code', label: tr('set_receive'), onClick: () => ui.receive() }),
+          ui.setRow({ icon: 'file-text', label: tr('transfer_open_file_btn'), sub: '.memento', onClick: () => ui.openTransferFile() }),
+        );
 
         // Sincronizzazione con Google Drive: solo se la build ha l'accesso a
         // Google (variabile GOOGLE_WEB_CLIENT_ID), altrimenti non si mostra.
+        // Riga con lo stato, foglio con i comandi di sempre.
         if (window.MementoNative && window.MementoNative.Sync.configured()) {
           const sync = ui.el(`<div class="section-block"><h3>${esc(tr('local_sync_title'))}</h3>
             <p class="card-sub" data-sync-state></p>
             <div class="card-actions" style="padding-top:10px" data-sync-actions></div></div>`);
-          G.data.push(sync);
           window.MementoNative.Sync.renderPanel(sync, ui, be);
+          const s = window.MementoNative.Sync.settings();
+          G.data.push(ui.setRow({ icon: 'cloud-arrow-up', label: 'Google Drive', value: s.on ? (s.error ? '!' : shortWhen(s.last) || tr('set_on')) : tr('set_off'), page: { key: 'drive', node: sync } }));
         }
 
-        if (window.MementoNative) G.data.push(window.MementoNative.ServerSync.block(ui, be));
+        if (window.MementoNative) {
+          const SS = window.MementoNative.ServerSync;
+          const s = SS.settings();
+          let host = '';
+          if (SS.connected()) { try { host = new URL(s.url).host; } catch (_) { host = s.url; } }
+          G.data.push(ui.setRow({ icon: 'house-line', label: tr('srvbk_title'), value: SS.connected() ? (s.error ? '!' : host) : tr('set_off'), page: { key: 'home-server', node: SS.block(ui, be) } }));
+        }
 
         const info = await (await be.request('/security')).json();
         G.notify.push(notifyBlock(ui, this));
 
-        const pw = ui.el(`<div class="section-block"><h3>${esc(tr('local_password_title'))}</h3>
-          <div class="card-actions" style="padding-top:4px"><button type="button" class="btn" data-change>${esc(tr('local_change_password'))}</button></div></div>`);
-        pw.querySelector('[data-change]').addEventListener('click', () => changePasswordFlow(ui));
-        G.security.push(pw, await bioBlock(ui, be), ui.totpBlock(info));
+        G.security.push(
+          ui.setRow({ icon: 'key', label: tr('local_password_title'), chevron: true, onClick: () => changePasswordFlow(ui) }),
+          await bioBlock(ui, be),
+          ui.totpBlock(info),
+        );
 
         G.look.push(ui.themeBlock(), ui.sectionsBlock());
         appGroup(G, ui, tr('app_mode_local_on'));
@@ -296,88 +300,88 @@
     }
   }
 
-  // Interruttore come quelli di "Sezioni visibili".
-  function toggleRow(ui, label, checked, onChange) {
-    const row = ui.el(`<label class="toggle-row"><span></span><input type="checkbox" role="switch" /></label>`);
-    row.querySelector('span').textContent = label;
-    const input = row.querySelector('input');
-    input.checked = checked;
-    input.addEventListener('change', async () => {
-      try { await onChange(input.checked); } catch (e) { input.checked = !input.checked; ui.toast(e.message); }
-    });
-    return row;
+  // Data breve dell'ultima sincronizzazione ("10 dic, 18:30").
+  function shortWhen(iso) {
+    if (!iso) return '';
+    try {
+      return new Date(iso).toLocaleString(window.MementoI18n.getLang() === 'en' ? 'en-GB' : 'it-IT', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+    } catch (_) { return ''; }
+  }
+  // Riga con interruttore (modello Sintonia).
+  function toggleRow(ui, icon, label, checked, onChange) {
+    return ui.setRow({ icon, label, toggle: { checked, onChange } });
   }
   function notifyBlock(ui, be) {
     const N = window.MementoNative;
-    const block = ui.el(`<div class="section-block"><h3>${esc(tr('notify_title'))}</h3><div class="toggle-list"></div></div>`);
-    const list = block.querySelector('.toggle-list');
     if (!N || !N.Notify.available()) return document.createDocumentFragment();
     const s = N.Notify.settings();
-    const hourRow = ui.el(`<label class="toggle-row"><span>${esc(tr('notify_hour'))}</span><select>${Array.from({ length: 24 }, (_, h) => `<option value="${h}">${String(h).padStart(2, '0')}:00</option>`).join('')}</select></label>`);
-    hourRow.querySelector('select').value = String(s.hour);
-    hourRow.querySelector('select').addEventListener('change', (e) => { N.Notify.setHour(Number(e.target.value)); N.Notify.reschedule(be).catch(() => {}); });
+    const hourRow = ui.setRow({
+      icon: 'clock', label: tr('notify_hour'),
+      select: {
+        options: Array.from({ length: 24 }, (_, h) => [h, `${String(h).padStart(2, '0')}:00`]),
+        value: s.hour,
+        onChange: (v) => { N.Notify.setHour(Number(v)); N.Notify.reschedule(be).catch(() => {}); },
+      },
+    });
     hourRow.classList.toggle('hidden', !s.on);
-    list.appendChild(toggleRow(ui, tr('notify_on'), s.on, async (on) => {
-      await N.Notify.enable(on);
-      hourRow.classList.toggle('hidden', !on);
-      if (on) { await N.Notify.reschedule(be); ui.toast(tr('notify_enabled')); }
-    }));
-    list.appendChild(hourRow);
-    list.appendChild(toggleRow(ui, tr('notify_flights'), s.flights, async (on) => {
-      await N.Notify.enableFlights(on);
-      await N.Notify.reschedule(be);
-    }));
-    list.appendChild(toggleRow(ui, tr('flight_live_setting'), s.live !== false, async (on) => {
-      localStorage.setItem('memento-notify', JSON.stringify({ ...N.Notify.settings(), live: on }));
-    }));
-    // Note e impegni copiati per i widget della schermata Home (visibili a chi
-    // ha il telefono in mano anche ad app bloccata): si possono spegnere.
-    list.appendChild(toggleRow(ui, tr('widgets_content_setting'), s.widgets !== false, async (on) => {
-      N.Notify.setWidgets(on);
-      await N.Device.updateWidgetData(be);
-    }));
-    return block;
+    return ui.setRows(
+      toggleRow(ui, 'bell', tr('notify_on'), s.on, async (on) => {
+        await N.Notify.enable(on);
+        hourRow.classList.toggle('hidden', !on);
+        if (on) { await N.Notify.reschedule(be); ui.toast(tr('notify_enabled')); }
+      }),
+      hourRow,
+      toggleRow(ui, 'airplane', tr('notify_flights'), s.flights, async (on) => {
+        await N.Notify.enableFlights(on);
+        await N.Notify.reschedule(be);
+      }),
+      toggleRow(ui, 'arrows-clockwise', tr('flight_live_setting'), s.live !== false, async (on) => {
+        localStorage.setItem('memento-notify', JSON.stringify({ ...N.Notify.settings(), live: on }));
+      }),
+      // Note e impegni copiati per i widget della schermata Home (visibili a chi
+      // ha il telefono in mano anche ad app bloccata): si possono spegnere.
+      toggleRow(ui, 'squares-four', tr('widgets_content_setting'), s.widgets !== false, async (on) => {
+        N.Notify.setWidgets(on);
+        await N.Device.updateWidgetData(be);
+      }),
+    );
   }
   async function bioBlock(ui, engine) {
     const N = window.MementoNative;
-    const block = ui.el(`<div class="section-block"><h3>${esc(tr('bio_title'))}</h3><div class="toggle-list"></div></div>`);
-    const list = block.querySelector('.toggle-list');
-    // Senza impronta configurata sul telefono il blocco non serve.
+    // Senza impronta configurata sul telefono le righe non servono.
     if (!N || !(await N.Bio.available())) return document.createDocumentFragment();
     const s = N.Bio.settings();
-    if (engine) {
-      list.appendChild(toggleRow(ui, tr('bio_unlock'), s.unlock, async (on) => {
+    return ui.setRows(
+      engine ? toggleRow(ui, 'fingerprint', tr('bio_unlock'), s.unlock, async (on) => {
         if (on) await N.Bio.enableUnlock(engine); else await N.Bio.disableUnlock();
-      }));
-    }
-    list.appendChild(toggleRow(ui, tr('bio_vault'), s.vault, async (on) => {
-      if (on && !(await N.Bio.verify(tr('bio_enable_reason')))) throw new Error(tr('bio_failed'));
-      N.Bio.setVault(on);
-    }));
-    return block;
+      }) : null,
+      toggleRow(ui, 'lock-key', tr('bio_vault'), s.vault, async (on) => {
+        if (on && !(await N.Bio.verify(tr('bio_enable_reason')))) throw new Error(tr('bio_failed'));
+        N.Bio.setVault(on);
+      }),
+    );
   }
 
-  // Gruppo App: aggiornamenti (solo versione GitHub), Sostieni Memento,
-  // modalita'. "Esci" lo aggiunge app.js in fondo.
+  // Gruppo App: aggiornamenti (solo versione GitHub), modalita'; le mance
+  // hanno il loro gruppo. Versione, codice sorgente ed "Esci" li aggiunge app.js.
   function appGroup(G, ui, label) {
     const N = window.MementoNative;
     if (N && N.Update.available()) G.app.push(N.Update.block(ui));
-    if (N && N.Tips) G.app.push(N.Tips.block(ui));
+    if (N && N.Tips) G.support.push(N.Tips.block(ui));
     G.app.push(appBlock(ui, label));
   }
 
-  // Blocco comune: modalita' attuale e cambio modalita'.
+  // Modalita' attuale (valore) e cambio modalita' (tocco).
   function appBlock(ui, label) {
-    const b = ui.el(`<div class="section-block"><h3>${esc(tr('app_mode_title'))}</h3><p class="card-sub"></p>
-      <div class="card-actions" style="padding-top:10px"><button type="button" class="btn" data-switch>${esc(tr('app_mode_switch'))}</button></div></div>`);
-    b.querySelector('.card-sub').textContent = label;
-    b.querySelector('[data-switch]').addEventListener('click', async () => {
-      if (!(await ui.askConfirm(tr('app_mode_switch_confirm'), { confirmLabel: tr('app_mode_switch'), danger: false }))) return;
-      localStorage.removeItem(MODE_KEY);
-      location.hash = '';
-      location.reload();
+    return ui.setRow({
+      icon: 'swap', label: tr('app_mode_title'), value: label, chevron: true,
+      onClick: async () => {
+        if (!(await ui.askConfirm(tr('app_mode_switch_confirm'), { confirmLabel: tr('app_mode_switch'), danger: false }))) return;
+        localStorage.removeItem(MODE_KEY);
+        location.hash = '';
+        location.reload();
+      },
     });
-    return b;
   }
 
   // ---------------- Scelta della modalita' al primo avvio ----------------
@@ -494,6 +498,48 @@
     else if (what === 'ricevi') { ui.render('security'); setTimeout(() => ui.receive(), 400); }
     else if (what === 'carta' && a) location.hash = `#/cards/${a}`;
   }
+  // "Condividi -> Memento" (ShareReceiverPlugin): l'evento dice solo che c'e'
+  // qualcosa, il contenuto si prende con take() (una volta sola). Si apre il
+  // foglio appena l'app e' sbloccata; i file passano come File veri.
+  let pendingShare = null;
+  let lastShareId = null; // evento e lettura all'avvio portano la stessa condivisione
+  async function takeShare() {
+    const SR = plugin('ShareReceiver');
+    if (!SR) return;
+    let res;
+    try { res = await SR.take(); } catch (_) { return; }
+    if (!res || !res.share || res.share.id === lastShareId) return;
+    const s = res.share;
+    lastShareId = s.id;
+    const files = [];
+    for (const f of s.files || []) {
+      try {
+        const src = window.Capacitor.convertFileSrc(f.path);
+        const blob = await (await fetch(src)).blob();
+        files.push(new File([blob], f.name, { type: f.mime || blob.type || 'application/octet-stream' }));
+      } catch (_) { /* file non leggibile: si salta */ }
+    }
+    pendingShare = { text: s.text || '', subject: s.subject || '', files };
+    runPendingShare();
+  }
+  function runPendingShare() {
+    const ui = window.MementoUI;
+    if (!pendingShare) return;
+    if (!ui || !ui.isReady()) { setTimeout(runPendingShare, 400); return; }
+    const data = pendingShare;
+    pendingShare = null;
+    ui.receiveShared(data);
+    const SR = plugin('ShareReceiver');
+    // Foglio mostrato e File gia' in memoria: il plugin puo' dimenticarla.
+    if (SR) SR.clear().catch(() => {});
+  }
+  function wireShare() {
+    const SR = plugin('ShareReceiver');
+    if (!SR) return;
+    SR.addListener('shared', () => takeShare());
+    takeShare();
+  }
+
   function wireDeepLinks() {
     const App = plugin('App');
     if (!App) return;
@@ -515,6 +561,7 @@
     document.documentElement.dataset.appMode = mode;
     wireBackButton();
     wireDeepLinks();
+    wireShare();
     if (window.MementoNative) window.MementoNative.Notify.wireTaps();
     loadApp();
     if (window.MementoNative) window.MementoNative.Update.onStart();

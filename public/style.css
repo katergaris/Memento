@@ -361,7 +361,7 @@ input:focus, textarea:focus, select:focus {
   .tabbar-row { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); align-items: center; height: var(--tabbar-h); flex: none; }
   .tabbar-more { height: var(--more-h, 0px); overflow: hidden; flex: none; transition: height .26s cubic-bezier(.2, .9, .25, 1.02); }
   .tabbar.dragging .tabbar-more { transition: none; }
-  .tabbar-more-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 20px 6px; padding: 22px 6px 12px; }
+  .tabbar-more-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px 0; padding: 18px 0 4px; }
   .tabbar-more .sheet-tile { opacity: 0; transition: opacity .18s ease; }
   .tabbar.expanded .tabbar-more .sheet-tile, .tabbar.dragging .tabbar-more .sheet-tile { opacity: 1; }
   .tabbar-grip {
@@ -400,10 +400,11 @@ input:focus, textarea:focus, select:focus {
     box-shadow: 0 12px 30px -10px rgba(18, 19, 24, .55);
   }
   .sheet-tile {
-    display: flex; flex-direction: column; align-items: center; gap: 8px; border: none; background: none; padding: 0; min-width: 0;
-    color: var(--ink-dim); font: inherit; font-size: 12px; font-weight: 700; text-decoration: none; text-align: center; cursor: pointer;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 52px; border: none; background: none; padding: 0; min-width: 0;
+    color: var(--ink-dim); font: inherit; font-size: 11px; font-weight: 700; text-decoration: none; text-align: center; cursor: pointer;
   }
-  .sheet-tile svg { width: 30px; height: 30px; flex: none; }
+  /* Stessa misura delle icone fisse della barra (.tab): 23 px, scritta 11 px. */
+  .sheet-tile svg { width: 23px; height: 23px; flex: none; }
   .sheet-tile span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .sheet-tile.active { color: #fff; }
 }
@@ -705,15 +706,58 @@ body.no-scroll { overflow: hidden; }
 .section-block { background: var(--surface); border: 1px solid var(--border-soft); border-radius: var(--radius); padding: 18px; margin-bottom: 14px; }
 .section-block h3 { margin: 0 0 12px; font-weight: 700; font-size: 1.05rem; }
 
-/* ---------- Impostazioni a gruppi ---------- */
-.settings-groups { background: var(--surface); border: 1px solid var(--border-soft); border-radius: var(--radius); overflow: hidden; max-width: 620px; }
-.settings-group { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 60px; padding: 10px 16px; border: none; border-top: 1px solid var(--border-soft); background: transparent; color: var(--text); font: inherit; font-weight: 600; font-size: 1rem; text-align: left; cursor: pointer; }
-.settings-group:first-child { border-top: none; }
-.settings-group:hover { background: var(--surface-hover); }
-.settings-group:focus-visible { outline: 2px solid var(--accent-soft); outline-offset: -2px; }
-.settings-group-icon { display: inline-flex; align-items: center; justify-content: center; width: 38px; height: 38px; flex: none; border-radius: 12px; background: var(--accent-bg); color: var(--accent); }
-.settings-group-title { flex: 1; }
-.settings-group > .ph:last-child { color: var(--ink-dim); }
+/* ---------- Impostazioni (modello Sintonia) ----------
+   Una pagina: titolo piccolo maiuscolo per gruppo, riquadro con righe da
+   56 px (icona corallo, nome, valore grigio, interruttore/scelta/freccia). */
+.set-page { max-width: 620px; padding-bottom: 24px; }
+.set-sez { font-size: 12.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: var(--text-muted); margin: 20px 4px 7px; }
+.set-sez:first-child { margin-top: 4px; }
+.set-list { background: var(--surface); border: 1px solid var(--border-soft); border-radius: var(--radius); overflow: hidden; margin-bottom: 6px; }
+.section-block .set-list { margin: 0 0 8px; }
+.set-row {
+  display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 8px 14px; margin: 0;
+  border: none; border-top: 1px solid var(--border-soft); background: transparent; color: var(--text);
+  font: inherit; font-size: 15px; text-align: left; text-decoration: none; -webkit-tap-highlight-color: transparent;
+}
+.set-row:first-child { border-top: none; }
+.set-row.hidden { display: none; }
+button.set-row, a.set-row, label.set-row { cursor: pointer; }
+button.set-row:hover, a.set-row:hover, label.set-row:hover { background: var(--surface-hover); }
+button.set-row:active, a.set-row:active, label.set-row:active { background: var(--track); }
+.set-row:focus-visible { outline: 2px solid var(--accent-soft); outline-offset: -2px; }
+.set-ic { display: inline-flex; flex: none; color: var(--brand-lime); }
+.set-t { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.set-l { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.set-t small { font-size: 12.5px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.set-v { flex: 0 1 auto; min-width: 0; max-width: 42%; color: var(--text-muted); font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.set-v.hidden { display: none; }
+.set-go { flex: none; color: var(--ink-dim); }
+.set-row.danger, .set-row.danger .set-ic { color: var(--danger-soft); }
+.set-row.is-off { opacity: .5; cursor: default; }
+.set-row.is-busy .set-ic { animation: set-spin .9s linear infinite; }
+@keyframes set-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .set-row.is-busy .set-ic { animation: none; opacity: .5; } }
+.set-row.has-seg { flex-wrap: wrap; row-gap: 6px; }
+.has-seg .set-t { flex: 1 0 auto; }
+.set-row .set-seg { flex: none; margin: 0 0 0 auto; max-width: none; padding: 3px; border-radius: 12px; }
+.set-row .set-seg button { flex: none; min-width: 44px; padding: 8px 10px; border-radius: 9px; font-size: 13.5px; }
+.has-seg .set-v { display: none; }
+.set-select {
+  flex: none; font: inherit; font-weight: 700; font-size: 14px; color: var(--text); background: var(--track);
+  border: none; border-radius: 10px; padding: 8px 10px; min-height: 36px; cursor: pointer;
+}
+.set-switch {
+  appearance: none; -webkit-appearance: none; width: 46px; height: 28px; border-radius: 999px; padding: 0; margin: 0;
+  background: var(--track); border: none; position: relative; cursor: pointer; transition: background .15s ease; flex: none;
+}
+.set-switch::after {
+  content: ''; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%;
+  background: #fff; box-shadow: 0 1px 3px rgba(18, 19, 24, .25); transition: transform .15s ease;
+}
+.set-switch:checked { background: var(--block); }
+.set-switch:checked::after { transform: translateX(18px); background: var(--brand-lime); }
+.set-switch:disabled { opacity: .5; }
+.set-row .nk-icon { flex: none; }
 .settings-head { display: flex; align-items: center; gap: 6px; margin: 0 0 12px -8px; }
 .settings-head h3 { margin: 0; font-weight: 700; font-size: 1.2rem; }
 .tip-row { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 0; border: none; border-top: 1px solid var(--border-soft); background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer; text-decoration: none; }
@@ -1788,3 +1832,14 @@ body.selecting .tabbar, body.selecting .header-search-btn { visibility: hidden; 
   .modal.nk-modal .nk-ed-title { padding-top: 2px !important; }
 }
 :root[data-theme="dark"] .nk-item input[type="checkbox"], :root[data-theme="dark"] .nk-card-item input, :root[data-theme="dark"] .nk-label-row input { accent-color: var(--accent); }
+
+/* ---------- "Condividi -> Memento" ----------
+   Anteprima di cio' che arriva (testo o file), sotto le righe di destinazione. */
+.share-in { display: flex; flex-direction: column; gap: 14px; }
+.share-prev { background: var(--track); border-radius: 14px; padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.share-prev b { font-weight: 700; overflow-wrap: anywhere; }
+.share-prev p { margin: 0; color: var(--text-muted); font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.share-file { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 14px; font-weight: 600; }
+.share-file span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.share-file small { flex: none; color: var(--text-muted); font-weight: 400; }
+.share-file .ph { flex: none; color: var(--brand-lime); }

@@ -43,7 +43,9 @@ public class ApkUpdaterPlugin extends Plugin {
     @PluginMethod
     public void downloadAndInstall(PluginCall call) {
         String url = call.getString("url");
-        if (url == null || !url.startsWith("https://github.com/perpetux/Memento/releases/download/")) {
+        // Qualunque proprietario del repo Memento: un cambio di nome dell'account
+        // GitHub (katergaris -> perpetux) bloccava l'aggiornamento delle versioni vecchie.
+        if (url == null || !url.matches("^https://github\\.com/[A-Za-z0-9-]+/Memento/releases/download/[^?#]+\\.apk$")) {
             call.reject("indirizzo non valido");
             return;
         }
