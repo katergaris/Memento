@@ -348,14 +348,14 @@ input:focus, textarea:focus, select:focus {
   .app-header.search-open .header-search-btn { background: var(--block); color: #fff; }
   .search-kbd { display: none; }
   .btn.btn-capture { display: none; }
-  .view-host { padding: 4px 16px calc(var(--tabbar-h) + 44px + env(safe-area-inset-bottom, 0px)); }
+  .view-host { padding: 4px 16px calc(var(--tabbar-h) + 52px + env(safe-area-inset-bottom, 0px)); }
 
   /* Barra in basso flottante e scura: la riga resta ferma, sopra si apre la
      parte con le altre sezioni (altezza --more-h, segue il dito). */
   .tabbar {
     display: flex; flex-direction: column;
     position: fixed; left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); z-index: 90;
-    padding: 0 6px; border-radius: 24px; touch-action: none;
+    padding: 8px 6px 0; border-radius: 24px; touch-action: none; /* 8 px in alto: spazio della maniglia, che non copre il tasto + */
     background: var(--block); box-shadow: 0 12px 30px -10px rgba(18, 19, 24, .55);
   }
   .tabbar-row { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); align-items: center; height: var(--tabbar-h); flex: none; }
@@ -430,7 +430,7 @@ input:focus, textarea:focus, select:focus {
   /* Telefono: foglio che sale dal basso, sopra la barra, senza maniglia. */
   .quick-capture {
     top: auto; left: 12px; right: 12px; transform: none; width: auto;
-    bottom: calc(var(--tabbar-h) + 22px + env(safe-area-inset-bottom, 0px));
+    bottom: calc(var(--tabbar-h) + 30px + env(safe-area-inset-bottom, 0px));
     border: none; border-radius: 24px; padding: 14px; box-shadow: 0 -8px 40px rgba(18, 19, 24, .22);
   }
   .quick-capture .qc-drag-handle { display: none; }
@@ -931,7 +931,7 @@ img.preview-media { object-fit: contain; background: #0a0a0a; }
 
 
   .btn { min-height: 44px; }
-  .toast { bottom: calc(var(--tabbar-h) + 16px + env(safe-area-inset-bottom, 0px)); }
+  .toast { bottom: calc(var(--tabbar-h) + 24px + env(safe-area-inset-bottom, 0px)); }
   .btn-sm { min-height: 40px; padding: 8px 12px; }
   .icon-btn { min-width: 44px; min-height: 44px; }
   input, textarea, select { font-size: 16px; } /* evita lo zoom automatico su iOS */
