@@ -134,7 +134,7 @@
       },
       async extendSettings(G, ui) {
         G.notify.push(notifyBlock(ui, this));
-        G.security.push(await bioBlock(ui, null));
+        G.security.push(await bioBlock(ui, null), privacyRows(ui, false));
         appGroup(G, ui, root.replace(/^https?:\/\//, ''));
       },
     };
@@ -240,6 +240,7 @@
           ui.setRow({ icon: 'key', label: tr('local_password_title'), chevron: true, onClick: () => changePasswordFlow(ui) }),
           await bioBlock(ui, be),
           ui.totpBlock(info),
+          privacyRows(ui, true),
         );
 
         G.look.push(ui.themeBlock(), ui.sectionsBlock());
@@ -307,6 +308,34 @@
       return new Date(iso).toLocaleString(window.MementoI18n.getLang() === 'en' ? 'en-GB' : 'it-IT', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
     } catch (_) { return ''; }
   }
+  // Privacy sul telefono: blocco automatico (solo "Sul telefono", minuti in
+  // secondo piano, -1 = mai), appunti che si svuotano, schermo protetto.
+  const LOCK_KEY = 'memento-autolock';
+  const SECURE_KEY = 'memento-secure';
+  function lockMinutes() { const v = localStorage.getItem(LOCK_KEY); return v == null ? 5 : Number(v); }
+  function applySecure() {
+    const D = plugin('MementoDevice');
+    if (D && D.setSecure) D.setSecure({ on: localStorage.getItem(SECURE_KEY) === '1' }).catch(() => {});
+  }
+  function privacyRows(ui, local) {
+    if (!plugin('MementoDevice')) return document.createDocumentFragment();
+    const min = (n) => tr('set_minutes', { n });
+    return ui.setRows(
+      local ? ui.setRow({
+        icon: 'clock', label: tr('set_autolock'),
+        select: { options: [[1, min(1)], [5, min(5)], [15, min(15)], [30, min(30)], [60, tr('set_hour')], [-1, tr('set_never')]], value: lockMinutes(), onChange: (v) => localStorage.setItem(LOCK_KEY, String(v)) },
+      }) : null,
+      ui.setRow({
+        icon: 'copy', label: tr('set_clip'),
+        select: { options: [[30, tr('set_seconds', { n: 30 })], [60, min(1)], [120, min(2)], [0, tr('set_never')]], value: ui.clipSeconds(), onChange: (v) => localStorage.setItem(ui.CLIP_KEY, String(v)) },
+      }),
+      toggleRow(ui, 'eye-slash', tr('set_secure'), localStorage.getItem(SECURE_KEY) === '1', async (on) => {
+        localStorage.setItem(SECURE_KEY, on ? '1' : '0');
+        applySecure();
+      }),
+    );
+  }
+
   // Riga con interruttore (modello Sintonia).
   function toggleRow(ui, icon, label, checked, onChange) {
     return ui.setRow({ icon, label, toggle: { checked, onChange } });
@@ -465,7 +494,8 @@
       if (!be || be.mode !== 'local') return;
       if (!isActive) { hiddenAt = Date.now(); return; }
       if (window.MementoNative && be.engine.unlocked) { window.MementoNative.Sync.auto(be.engine); window.MementoNative.ServerSync.auto(be.engine); }
-      if (hiddenAt && Date.now() - hiddenAt > 5 * 60 * 1000 && be.engine.unlocked) { be.engine.lock(); location.reload(); }
+      const mins = lockMinutes();
+      if (mins >= 0 && hiddenAt && Date.now() - hiddenAt > mins * 60 * 1000 && be.engine.unlocked) { be.engine.lock(); location.reload(); }
     });
   }
 
@@ -562,6 +592,7 @@
     wireBackButton();
     wireDeepLinks();
     wireShare();
+    applySecure();
     if (window.MementoNative) window.MementoNative.Notify.wireTaps();
     loadApp();
     if (window.MementoNative) window.MementoNative.Update.onStart();
